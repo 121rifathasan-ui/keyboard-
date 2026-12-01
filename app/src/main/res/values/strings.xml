@@ -1,0 +1,42 @@
+<resources>
+    <string name="app_name">Lipi Keyboard</string>
+    <string name="ime_service_name">Lipi Keyboard (বাংলা / EN)</string>
+    <string name="subtype_english">English (US)</string>
+    <string name="subtype_bangla_phonetic">বাংলা (ফনেটিক)</string>
+    <string name="subtype_bangla_probhat">বাংলা (প্রভাত)</string>
+    <string name="subtype_bangla_jatiya">বাংলা (জাতীয়)</string>
+
+    <string name="nav_home">Setup &amp; Test</string>
+    <string name="nav_customize">Themes</string>
+    <string name="nav_guide">Phonetic Guide</string>
+
+    <string name="hero_subtitle">বাংলা (ফনেটিক • প্রভাত • জাতীয়) ও ইংরেজি কিবোর্ড</string>
+    <string name="status_active">Active &amp; Ready</string>
+    <string name="status_enable_needed">Step 1: Enable Required</string>
+    <string name="status_select_needed">Step 2: Select Keyboard</string>
+
+    <string name="step_1_title">Enable Lipi Keyboard</string>
+    <string name="step_1_desc">Turn on Lipi Keyboard inside Android Language &amp; Input settings.</string>
+    <string name="step_1_action">Open Settings</string>
+    <string name="step_1_done">Enabled</string>
+
+    <string name="step_2_title">Select as Active Input</string>
+    <string name="step_2_desc">Choose Lipi Keyboard from the system input picker to start typing.</string>
+    <string name="step_2_action">Switch Keyboard</string>
+    <string name="step_2_done">Selected</string>
+
+    <string name="test_pad_title">Live Test Pad</string>
+    <string name="test_pad_hint">এখানে টাইপ করে দেখুন… (Tap here to test keyboard)</string>
+    <string name="test_pad_clear">Clear</string>
+
+    <string name="cd_app_logo">Lipi Keyboard logo</string>
+    <string name="cd_backspace">Backspace</string>
+    <string name="cd_shift">Shift</string>
+    <string name="cd_enter">Enter</string>
+    <string name="cd_globe">Switch language</string>
+    <string name="cd_emoji">Emoji panel</string>
+    <string name="cd_clipboard">Clipboard snippets</string>
+    <string name="cd_edit_tools">Text editing tools</string>
+    <string name="cd_settings">Keyboard settings</string>
+    <string name="cd_hide_keyboard">Hide keyboard</string>
+</resources>

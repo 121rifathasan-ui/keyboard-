@@ -1,0 +1,6 @@
+{
+  "name": "Lipi Keyboard",
+  "description": "Bilingual Bangla and English custom Android keyboard (IME) with Phonetic Avro-style typing, Bangla letter layout, English QWERTY, Emoji picker, Clipboard snippets, and live themes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
