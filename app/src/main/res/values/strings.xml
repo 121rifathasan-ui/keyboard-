@@ -7,10 +7,11 @@
     <string name="subtype_bangla_jatiya">বাংলা (জাতীয়)</string>
 
     <string name="nav_home">Setup &amp; Test</string>
+    <string name="nav_languages">Languages</string>
     <string name="nav_customize">Themes</string>
     <string name="nav_guide">Phonetic Guide</string>
 
-    <string name="hero_subtitle">বাংলা (ফনেটিক • প্রভাত • জাতীয়) ও ইংরেজি কিবোর্ড</string>
+    <string name="hero_subtitle">বাংলা • English • World Languages &amp; Voice Typing</string>
     <string name="status_active">Active &amp; Ready</string>
     <string name="status_enable_needed">Step 1: Enable Required</string>
     <string name="status_select_needed">Step 2: Select Keyboard</string>
@@ -39,4 +40,9 @@
     <string name="cd_edit_tools">Text editing tools</string>
     <string name="cd_settings">Keyboard settings</string>
     <string name="cd_hide_keyboard">Hide keyboard</string>
+    <string name="cd_voice_typing">Voice typing</string>
+    <string name="cd_add_languages">Add languages</string>
+    <string name="cd_number_row">Toggle number row</string>
+    <string name="cd_languages_shortcut">Open languages</string>
+    <string name="cd_themes">Open themes</string>
 </resources>

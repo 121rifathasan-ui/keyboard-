@@ -32,13 +32,17 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun mainActivityNavigatesAcrossTabs() {
+    fun mainActivityNavigatesAcrossAllFourTabs() {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("enable_keyboard_button").assertIsDisplayed()
 
+        composeRule.onNodeWithTag("nav_languages").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("enabled_lang_en_US").assertIsDisplayed()
+
         composeRule.onNodeWithTag("nav_customize").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("theme_card_RIDMIK_CLASSIC").assertIsDisplayed()
+        composeRule.onNodeWithTag("theme_card_RIDMIK_AQUA").assertIsDisplayed()
 
         composeRule.onNodeWithTag("nav_guide").performClick()
         composeRule.waitForIdle()

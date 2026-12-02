@@ -18,6 +18,8 @@ class KeyboardPreferencesRepository(private val context: Context) {
 
     private object Keys {
         val THEME_ID = stringPreferencesKey("theme_id")
+        val ENABLED_LANGUAGES = stringPreferencesKey("enabled_languages")
+        val ACTIVE_LANGUAGE_ID = stringPreferencesKey("active_language_id")
         val DEFAULT_MODE = stringPreferencesKey("default_mode")
         val PREFERRED_FIXED_BANGLA = stringPreferencesKey("preferred_fixed_bangla")
         val SPACE_SWIPE_ACTION = stringPreferencesKey("space_swipe_action")
@@ -35,14 +37,24 @@ class KeyboardPreferencesRepository(private val context: Context) {
     val preferencesFlow: Flow<KeyboardPreferences> = context.lipiDataStore.data.map { prefs ->
         val themeId = prefs[Keys.THEME_ID]?.let { name ->
             KeyboardThemeId.entries.firstOrNull { it.name == name }
-        } ?: KeyboardThemeId.RIDMIK_CLASSIC
+        } ?: KeyboardThemeId.RIDMIK_AQUA
+
+        val enabledLangs = prefs[Keys.ENABLED_LANGUAGES]
+            ?.split(DELIMITER)
+            ?.filter { it.isNotBlank() }
+            ?.takeIf { it.isNotEmpty() }
+            ?: listOf("en_US")
+
+        val rawActiveLang = prefs[Keys.ACTIVE_LANGUAGE_ID]
+        val activeLang = if (rawActiveLang != null && rawActiveLang in enabledLangs) {
+            rawActiveLang
+        } else {
+            enabledLangs.first()
+        }
 
         val defaultMode = prefs[Keys.DEFAULT_MODE]?.let { name ->
-            when (name) {
-                "BANGLA_DIRECT" -> KeyboardMode.BANGLA_PROBHAT
-                else -> KeyboardMode.entries.firstOrNull { it.name == name }
-            }
-        } ?: KeyboardMode.BANGLA_PHONETIC
+            KeyboardMode.entries.firstOrNull { it.name == name }
+        } ?: KeyboardMode.ENGLISH
 
         val preferredFixed = prefs[Keys.PREFERRED_FIXED_BANGLA]?.let { name ->
             KeyboardMode.entries.firstOrNull {
@@ -73,10 +85,12 @@ class KeyboardPreferencesRepository(private val context: Context) {
 
         KeyboardPreferences(
             themeId = themeId,
+            enabledLanguageIds = enabledLangs,
+            activeLanguageId = activeLang,
             defaultMode = defaultMode,
             preferredFixedBangla = preferredFixed,
             spaceSwipeAction = spaceSwipe,
-            showNumberRow = prefs[Keys.SHOW_NUMBER_ROW] ?: true,
+            showNumberRow = prefs[Keys.SHOW_NUMBER_ROW] ?: false,
             hapticFeedback = prefs[Keys.HAPTIC_FEEDBACK] ?: true,
             soundOnKeypress = prefs[Keys.SOUND_ON_KEYPRESS] ?: false,
             keyPopupPreview = prefs[Keys.KEY_POPUP_PREVIEW] ?: true,
@@ -92,12 +106,44 @@ class KeyboardPreferencesRepository(private val context: Context) {
         context.lipiDataStore.edit { it[Keys.THEME_ID] = themeId.name }
     }
 
+    suspend fun addLanguage(languageId: String) {
+        context.lipiDataStore.edit { prefs ->
+            val current = prefs[Keys.ENABLED_LANGUAGES]
+                ?.split(DELIMITER)
+                ?.filter { it.isNotBlank() }
+                ?.takeIf { it.isNotEmpty() }
+                ?: listOf("en_US")
+            if (languageId !in current) {
+                prefs[Keys.ENABLED_LANGUAGES] = (current + languageId).joinToString(DELIMITER)
+            }
+        }
+    }
+
+    suspend fun removeLanguage(languageId: String) {
+        context.lipiDataStore.edit { prefs ->
+            val current = prefs[Keys.ENABLED_LANGUAGES]
+                ?.split(DELIMITER)
+                ?.filter { it.isNotBlank() }
+                ?.takeIf { it.isNotEmpty() }
+                ?: listOf("en_US")
+            if (current.size <= 1) return@edit
+            val updated = current.filterNot { it == languageId }
+            prefs[Keys.ENABLED_LANGUAGES] = updated.joinToString(DELIMITER)
+            if (prefs[Keys.ACTIVE_LANGUAGE_ID] == languageId) {
+                prefs[Keys.ACTIVE_LANGUAGE_ID] = updated.first()
+            }
+        }
+    }
+
+    suspend fun setActiveLanguage(languageId: String) {
+        context.lipiDataStore.edit { prefs ->
+            prefs[Keys.ACTIVE_LANGUAGE_ID] = languageId
+        }
+    }
+
     suspend fun setDefaultMode(mode: KeyboardMode) {
         context.lipiDataStore.edit { prefs ->
             prefs[Keys.DEFAULT_MODE] = mode.name
-            if (mode == KeyboardMode.BANGLA_PROBHAT || mode == KeyboardMode.BANGLA_JATIYA) {
-                prefs[Keys.PREFERRED_FIXED_BANGLA] = mode.name
-            }
         }
     }
 

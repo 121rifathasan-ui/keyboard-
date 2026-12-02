@@ -37,6 +37,9 @@ class LipiViewModel(application: Application) : AndroidViewModel(application) {
     private val _newSnippetInput = MutableStateFlow("")
     val newSnippetInput: StateFlow<String> = _newSnippetInput.asStateFlow()
 
+    private val _languageSearchQuery = MutableStateFlow("")
+    val languageSearchQuery: StateFlow<String> = _languageSearchQuery.asStateFlow()
+
     fun refreshImeStatus() {
         _imeStatus.value = ImeStatusHelper.checkStatus(getApplication())
     }
@@ -51,6 +54,22 @@ class LipiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateNewSnippetInput(value: String) {
         _newSnippetInput.value = value
+    }
+
+    fun updateLanguageSearchQuery(query: String) {
+        _languageSearchQuery.value = query
+    }
+
+    fun addLanguage(languageId: String) {
+        viewModelScope.launch { repository.addLanguage(languageId) }
+    }
+
+    fun removeLanguage(languageId: String) {
+        viewModelScope.launch { repository.removeLanguage(languageId) }
+    }
+
+    fun setActiveLanguage(languageId: String) {
+        viewModelScope.launch { repository.setActiveLanguage(languageId) }
     }
 
     fun addSnippet() {
@@ -70,14 +89,6 @@ class LipiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setTheme(themeId: KeyboardThemeId) {
         viewModelScope.launch { repository.setTheme(themeId) }
-    }
-
-    fun setDefaultMode(mode: KeyboardMode) {
-        viewModelScope.launch { repository.setDefaultMode(mode) }
-    }
-
-    fun setPreferredFixedBangla(mode: KeyboardMode) {
-        viewModelScope.launch { repository.setPreferredFixedBangla(mode) }
     }
 
     fun setSpaceSwipeAction(action: com.example.data.SpaceSwipeAction) {

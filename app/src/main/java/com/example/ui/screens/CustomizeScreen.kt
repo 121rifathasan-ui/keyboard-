@@ -6,10 +6,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -21,7 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
@@ -37,14 +35,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.KeyboardHeightPreset
-import com.example.data.KeyboardMode
 import com.example.data.KeyboardPreferences
 import com.example.data.KeyboardThemeId
 import com.example.data.SpaceSwipeAction
 import com.example.ime.MiniKeyboardPreview
 import com.example.ui.LipiViewModel
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CustomizeScreen(
     preferences: KeyboardPreferences,
@@ -96,6 +92,9 @@ fun CustomizeScreen(
                                         modifier = Modifier.weight(1f),
                                     )
                                 }
+                                if (rowThemes.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
                             }
                         }
                     }
@@ -118,41 +117,6 @@ fun CustomizeScreen(
                         text = "Layout & Sizing",
                         style = MaterialTheme.typography.titleLarge,
                     )
-
-                    Text(
-                        text = "Default Typing Mode",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        KeyboardMode.entries.forEach { mode ->
-                            FilterChip(
-                                selected = preferences.defaultMode == mode,
-                                onClick = { viewModel.setDefaultMode(mode) },
-                                label = { Text(mode.title) },
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = "Bangla Fixed Tab (Top Bar)",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        val fixedOptions = listOf(KeyboardMode.BANGLA_PROBHAT, KeyboardMode.BANGLA_JATIYA)
-                        fixedOptions.forEachIndexed { index, mode ->
-                            SegmentedButton(
-                                selected = preferences.preferredFixedBangla == mode,
-                                onClick = { viewModel.setPreferredFixedBangla(mode) },
-                                shape = SegmentedButtonDefaults.itemShape(index = index, count = fixedOptions.size),
-                                label = { Text(mode.title) },
-                            )
-                        }
-                    }
 
                     Text(
                         text = "Spacebar Swipe Action",
@@ -299,19 +263,30 @@ private fun ThemeOptionCard(
                             .background(palette.boardBackground)
                             .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
                     )
-                    Box(
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clip(CircleShape)
-                            .background(palette.keyBackground)
-                            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clip(CircleShape)
-                            .background(palette.accentKeyBackground),
-                    )
+                    if (palette.hasTapGlowAnimation && palette.glowPalette.isNotEmpty()) {
+                        palette.glowPalette.take(4).forEach { glowColor ->
+                            Box(
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .clip(CircleShape)
+                                    .background(glowColor),
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .background(palette.keyBackground)
+                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .background(palette.accentKeyBackground),
+                        )
+                    }
                 }
                 if (selected) {
                     Icon(

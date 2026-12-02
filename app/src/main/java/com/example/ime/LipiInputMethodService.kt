@@ -1,22 +1,28 @@
 package com.example.ime
 
+import android.Manifest
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.inputmethodservice.InputMethodService
 import android.media.AudioManager
 import android.os.Build
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.text.InputType
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
-import android.view.inputmethod.InputMethodSubtype
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -29,10 +35,11 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.example.MainActivity
-import com.example.data.KeyboardMode
 import com.example.data.KeyboardPreferences
 import com.example.data.KeyboardPreferencesRepository
+import com.example.data.KeyboardScriptLayout
 import com.example.data.SpaceSwipeAction
+import com.example.data.WorldLanguages
 import com.example.ime.engine.KeySpec
 import com.example.ime.engine.ShiftState
 import com.example.ime.engine.SuggestionEngine
@@ -70,9 +77,9 @@ class LipiInputMethodService :
     private val uiStateFlow = MutableStateFlow(KeyboardUiState())
 
     private var rootComposeView: View? = null
+    private var speechRecognizer: SpeechRecognizer? = null
     private var lastShiftTapMillis = 0L
     private var lastSpaceTapMillis = 0L
-    private var hasInitializedDefaultMode = false
 
     override fun onCreate() {
         super.onCreate()
@@ -83,9 +90,9 @@ class LipiInputMethodService :
         serviceScope.launch {
             repository.preferencesFlow.collect { prefs ->
                 preferencesFlow.value = prefs
-                if (!hasInitializedDefaultMode) {
-                    hasInitializedDefaultMode = true
-                    setMode(prefs.defaultMode, resetSuggestions = true)
+                val resolvedLang = WorldLanguages.findById(prefs.activeLanguageId)
+                if (uiStateFlow.value.activeLanguage.id != resolvedLang.id) {
+                    applyActiveLanguage(resolvedLang.id, persist = false)
                 }
             }
         }
@@ -118,14 +125,24 @@ class LipiInputMethodService :
                     onSwitchLanguageLongPress = ::handleSystemImeSwitch,
                     onToggleSymbols = ::handleToggleSymbols,
                     onToggleMoreSymbols = ::handleToggleMoreSymbols,
-                    onSelectMode = { mode -> setMode(mode, resetSuggestions = true) },
                     onSuggestionTap = ::handleSuggestionTap,
+                    onInfoHintTap = { openAppTab(MainActivity.TAB_LANGUAGES) },
                     onPanelChange = ::handlePanelChange,
+                    onToggleNumberRow = {
+                        performKeyFeedback()
+                        serviceScope.launch {
+                            repository.setShowNumberRow(!preferencesFlow.value.showNumberRow)
+                        }
+                    },
+                    onStartVoiceTyping = ::startVoiceTyping,
+                    onStopVoiceTyping = ::stopVoiceTyping,
+                    onGrantMicPermission = { openAppForMicPermission() },
                     onEmojiTap = ::handleEmojiTap,
                     onSnippetTap = ::handleSnippetTap,
                     onEditAction = ::handleEditAction,
-                    onOpenSettings = ::openAppSettings,
-                    onHideKeyboard = { requestHideSelf(0) },
+                    onOpenLanguagesInApp = { openAppTab(MainActivity.TAB_LANGUAGES) },
+                    onOpenThemesInApp = { openAppTab(MainActivity.TAB_CUSTOMIZE) },
+                    onOpenSettings = { openAppTab(MainActivity.TAB_SETUP) },
                 )
             }
         }
@@ -149,6 +166,7 @@ class LipiInputMethodService :
 
     override fun onWindowHidden() {
         super.onWindowHidden()
+        stopVoiceTyping()
         commitPendingPhoneticBuffer()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
@@ -169,11 +187,19 @@ class LipiInputMethodService :
         val isNumberField = inputClass == InputType.TYPE_CLASS_NUMBER ||
             inputClass == InputType.TYPE_CLASS_PHONE
 
-        val targetMode = if (isPassword) KeyboardMode.ENGLISH else preferencesFlow.value.defaultMode
-        val autoShift = if (targetMode == KeyboardMode.ENGLISH &&
+        val prefs = preferencesFlow.value
+        val lang = if (isPassword) {
+            WorldLanguages.findById("en_US")
+        } else {
+            WorldLanguages.findById(prefs.activeLanguageId)
+        }
+
+        val isLatin = lang.scriptLayout == KeyboardScriptLayout.LATIN_QWERTY ||
+            lang.scriptLayout == KeyboardScriptLayout.LATIN_ACCENTED
+        val autoShift = if (isLatin &&
             !isPassword &&
             !isNumberField &&
-            preferencesFlow.value.autoCapitalize &&
+            prefs.autoCapitalize &&
             currentInputConnection?.getCursorCapsMode(inputType) != 0
         ) {
             ShiftState.SINGLE
@@ -183,15 +209,15 @@ class LipiInputMethodService :
 
         uiStateFlow.update { current ->
             current.copy(
-                mode = targetMode,
+                activeLanguage = lang,
                 shiftState = autoShift,
                 symbolPage = SymbolPage.NONE,
                 activePanel = KeyboardPanel.KEYS,
                 phoneticBuffer = "",
-                suggestions = SuggestionEngine.getSuggestions("", targetMode),
+                suggestions = emptyList(),
+                infoHintChip = null,
                 imeAction = imeAction,
                 isNumericField = isNumberField,
-                showSystemSwitchKey = shouldOfferSystemSwitch(),
             )
         }
         refreshClipboardSnippet()
@@ -199,35 +225,18 @@ class LipiInputMethodService :
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        stopVoiceTyping()
         commitPendingPhoneticBuffer()
     }
 
-    override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype?) {
-        super.onCurrentInputMethodSubtypeChanged(newSubtype)
-        val extra = newSubtype?.extraValue ?: return
-        val mode = when {
-            extra.contains("mode=phonetic") -> KeyboardMode.BANGLA_PHONETIC
-            extra.contains("mode=probhat") -> KeyboardMode.BANGLA_PROBHAT
-            extra.contains("mode=jatiya") -> KeyboardMode.BANGLA_JATIYA
-            extra.contains("mode=english") -> KeyboardMode.ENGLISH
-            else -> return
-        }
-        setMode(mode, resetSuggestions = true)
-    }
-
     override fun onDestroy() {
+        stopVoiceTyping()
+        speechRecognizer?.destroy()
+        speechRecognizer = null
         serviceScope.cancel()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         store.clear()
         super.onDestroy()
-    }
-
-    private fun shouldOfferSystemSwitch(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            shouldOfferSwitchingToNextInputMethod()
-        } else {
-            true
-        }
     }
 
     private fun refreshClipboardSnippet() {
@@ -262,7 +271,7 @@ class LipiInputMethodService :
         val state = uiStateFlow.value
         val ch = spec.output
 
-        if (state.mode == KeyboardMode.BANGLA_PHONETIC &&
+        if (state.activeLanguage.scriptLayout == KeyboardScriptLayout.BANGLA_PHONETIC &&
             state.symbolPage == SymbolPage.NONE &&
             !state.isNumericField &&
             ch.length == 1 &&
@@ -275,6 +284,7 @@ class LipiInputMethodService :
                 it.copy(
                     phoneticBuffer = newBuffer,
                     suggestions = suggestions,
+                    infoHintChip = null,
                     shiftState = if (it.shiftState == ShiftState.SINGLE) ShiftState.OFF else it.shiftState,
                 )
             }
@@ -287,9 +297,7 @@ class LipiInputMethodService :
 
         ic.commitText(ch, 1)
 
-        if (state.shiftState == ShiftState.SINGLE &&
-            (state.mode == KeyboardMode.ENGLISH || state.mode == KeyboardMode.BANGLA_PROBHAT || state.mode == KeyboardMode.BANGLA_JATIYA)
-        ) {
+        if (state.shiftState == ShiftState.SINGLE) {
             uiStateFlow.update { it.copy(shiftState = ShiftState.OFF) }
         }
 
@@ -318,19 +326,13 @@ class LipiInputMethodService :
                 ic.setComposingText("", 1)
                 ic.finishComposingText()
                 uiStateFlow.update {
-                    it.copy(
-                        phoneticBuffer = "",
-                        suggestions = SuggestionEngine.getSuggestions("", it.mode),
-                    )
+                    it.copy(phoneticBuffer = "", suggestions = emptyList())
                 }
             } else {
                 val (primary, suggestions) = SuggestionEngine.getPhoneticPrimaryAndSuggestions(trimmed)
                 ic.setComposingText(primary, 1)
                 uiStateFlow.update {
-                    it.copy(
-                        phoneticBuffer = trimmed,
-                        suggestions = suggestions,
-                    )
+                    it.copy(phoneticBuffer = trimmed, suggestions = suggestions)
                 }
             }
             return
@@ -351,9 +353,15 @@ class LipiInputMethodService :
         val isDoubleTap = (now - lastShiftTapMillis) < 350L
         lastShiftTapMillis = now
 
+        val layout = uiStateFlow.value.activeLanguage.scriptLayout
+        val supportsCapsLock = layout == KeyboardScriptLayout.LATIN_QWERTY ||
+            layout == KeyboardScriptLayout.LATIN_ACCENTED ||
+            layout == KeyboardScriptLayout.CYRILLIC ||
+            layout == KeyboardScriptLayout.GREEK
+
         uiStateFlow.update { current ->
             val nextShift = when {
-                current.mode == KeyboardMode.ENGLISH && isDoubleTap -> ShiftState.CAPS_LOCK
+                supportsCapsLock && isDoubleTap -> ShiftState.CAPS_LOCK
                 current.shiftState == ShiftState.OFF -> ShiftState.SINGLE
                 else -> ShiftState.OFF
             }
@@ -378,9 +386,8 @@ class LipiInputMethodService :
         if (prefs.doubleSpacePeriod && (now - lastSpaceTapMillis) < 350L) {
             val before = ic.getTextBeforeCursor(2, 0)?.toString()
             if (before != null && before.length == 2 && before[1] == ' ' && !before[0].isWhitespace()) {
-                val periodChar = if (state.mode == KeyboardMode.ENGLISH) "." else "।"
                 ic.deleteSurroundingTextInCodePoints(1, 0)
-                ic.commitText("$periodChar ", 1)
+                ic.commitText("${state.activeLanguage.periodChar} ", 1)
                 lastSpaceTapMillis = 0L
                 applyAutoCapIfNeeded(ic)
                 return
@@ -390,24 +397,13 @@ class LipiInputMethodService :
         ic.commitText(" ", 1)
         lastSpaceTapMillis = now
         applyAutoCapIfNeeded(ic)
-        uiStateFlow.update {
-            it.copy(suggestions = SuggestionEngine.getSuggestions("", it.mode))
-        }
+        uiStateFlow.update { it.copy(suggestions = emptyList(), infoHintChip = null) }
     }
 
     private fun handleSpaceSwipe(stepsOrDirection: Int) {
         val prefs = preferencesFlow.value
         if (prefs.spaceSwipeAction == SpaceSwipeAction.SWITCH_LANGUAGE) {
-            performKeyFeedback()
-            val fixed = prefs.preferredFixedBangla
-            val cycle = listOf(KeyboardMode.BANGLA_PHONETIC, fixed, KeyboardMode.ENGLISH)
-            val currentIdx = cycle.indexOf(uiStateFlow.value.mode).takeIf { it >= 0 } ?: 0
-            val nextIdx = if (stepsOrDirection >= 0) {
-                (currentIdx + 1) % cycle.size
-            } else {
-                (currentIdx - 1 + cycle.size) % cycle.size
-            }
-            setMode(cycle[nextIdx], resetSuggestions = true)
+            cycleEnabledLanguages(direction = if (stepsOrDirection >= 0) 1 else -1)
             return
         }
 
@@ -447,11 +443,43 @@ class LipiInputMethodService :
     }
 
     private fun handleLanguageCycle() {
+        cycleEnabledLanguages(direction = 1)
+    }
+
+    private fun cycleEnabledLanguages(direction: Int) {
         performKeyFeedback()
-        val fixed = preferencesFlow.value.preferredFixedBangla
-        val cycle = listOf(KeyboardMode.BANGLA_PHONETIC, fixed, KeyboardMode.ENGLISH)
-        val currentIdx = cycle.indexOf(uiStateFlow.value.mode).takeIf { it >= 0 } ?: 0
-        setMode(cycle[(currentIdx + 1) % cycle.size], resetSuggestions = true)
+        val enabled = preferencesFlow.value.enabledLanguageIds
+        if (enabled.size <= 1) {
+            uiStateFlow.update {
+                it.copy(infoHintChip = "Add more languages in App")
+            }
+            return
+        }
+        val currentIdx = enabled.indexOf(uiStateFlow.value.activeLanguage.id).takeIf { it >= 0 } ?: 0
+        val nextIdx = (currentIdx + direction + enabled.size) % enabled.size
+        applyActiveLanguage(enabled[nextIdx], persist = true)
+    }
+
+    private fun applyActiveLanguage(languageId: String, persist: Boolean) {
+        commitPendingPhoneticBuffer()
+        val lang = WorldLanguages.findById(languageId)
+        uiStateFlow.update { current ->
+            current.copy(
+                activeLanguage = lang,
+                shiftState = ShiftState.OFF,
+                symbolPage = SymbolPage.NONE,
+                activePanel = KeyboardPanel.KEYS,
+                isNumericField = false,
+                phoneticBuffer = "",
+                suggestions = emptyList(),
+                infoHintChip = null,
+            )
+        }
+        if (persist) {
+            serviceScope.launch {
+                repository.setActiveLanguage(lang.id)
+            }
+        }
     }
 
     private fun handleSystemImeSwitch() {
@@ -490,13 +518,12 @@ class LipiInputMethodService :
         val ic = currentInputConnection ?: return
         val state = uiStateFlow.value
 
-        if (state.mode == KeyboardMode.BANGLA_PHONETIC && state.phoneticBuffer.isNotEmpty()) {
+        if (state.activeLanguage.scriptLayout == KeyboardScriptLayout.BANGLA_PHONETIC &&
+            state.phoneticBuffer.isNotEmpty()
+        ) {
             ic.commitText("$word ", 1)
             uiStateFlow.update {
-                it.copy(
-                    phoneticBuffer = "",
-                    suggestions = SuggestionEngine.getSuggestions("", it.mode),
-                )
+                it.copy(phoneticBuffer = "", suggestions = emptyList())
             }
             return
         }
@@ -507,18 +534,156 @@ class LipiInputMethodService :
         }
         ic.commitText("$word ", 1)
         applyAutoCapIfNeeded(ic)
-        uiStateFlow.update {
-            it.copy(suggestions = SuggestionEngine.getSuggestions("", it.mode))
-        }
+        uiStateFlow.update { it.copy(suggestions = emptyList()) }
     }
 
     private fun handlePanelChange(panel: KeyboardPanel) {
         performKeyFeedback()
+        if (panel != KeyboardPanel.VOICE) {
+            stopVoiceTyping()
+        }
         if (panel != KeyboardPanel.KEYS) {
             commitPendingPhoneticBuffer()
             refreshClipboardSnippet()
         }
-        uiStateFlow.update { it.copy(activePanel = panel) }
+        uiStateFlow.update { it.copy(activePanel = panel, infoHintChip = null) }
+    }
+
+    private fun startVoiceTyping() {
+        performKeyFeedback()
+        commitPendingPhoneticBuffer()
+
+        val hasAudioPermission = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (!hasAudioPermission) {
+            uiStateFlow.update {
+                it.copy(
+                    activePanel = KeyboardPanel.VOICE,
+                    voiceStatus = VoiceStatus.PERMISSION_NEEDED,
+                    voicePartialText = "",
+                    voiceErrorMessage = null,
+                )
+            }
+            return
+        }
+
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            uiStateFlow.update {
+                it.copy(
+                    activePanel = KeyboardPanel.VOICE,
+                    voiceStatus = VoiceStatus.UNAVAILABLE,
+                    voiceErrorMessage = "Speech recognition service is not installed on this device.",
+                )
+            }
+            return
+        }
+
+        stopVoiceTyping()
+
+        val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+        speechRecognizer = recognizer
+        recognizer.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {
+                uiStateFlow.update {
+                    it.copy(
+                        activePanel = KeyboardPanel.VOICE,
+                        voiceStatus = VoiceStatus.LISTENING,
+                        voicePartialText = "",
+                        voiceErrorMessage = null,
+                    )
+                }
+            }
+
+            override fun onBeginningOfSpeech() = Unit
+            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onBufferReceived(buffer: ByteArray?) = Unit
+            override fun onEndOfSpeech() = Unit
+
+            override fun onError(error: Int) {
+                val message = when (error) {
+                    SpeechRecognizer.ERROR_NO_MATCH -> "কিছু শোনা যায়নি, আবার চেষ্টা করুন।"
+                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "কথা বলার সময় শেষ হয়েছে।"
+                    SpeechRecognizer.ERROR_AUDIO -> "মাইক্রোফোন অডিও পাওয়া যায়নি।"
+                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
+                        "ইন্টারনেট সংযোগ বা অফলাইন ভয়েস প্যাক প্রয়োজন।"
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "মাইক্রোফোন পারমিশন প্রয়োজন।"
+                    else -> "ভয়েস টাইপিং চালু করা যায়নি ($error)।"
+                }
+                uiStateFlow.update {
+                    it.copy(
+                        voiceStatus = if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                            VoiceStatus.PERMISSION_NEEDED
+                        } else {
+                            VoiceStatus.ERROR
+                        },
+                        voiceErrorMessage = message,
+                    )
+                }
+            }
+
+            override fun onResults(results: Bundle?) {
+                val text = results
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                    ?.trim()
+                if (!text.isNullOrEmpty()) {
+                    currentInputConnection?.commitText("$text ", 1)
+                }
+                uiStateFlow.update {
+                    it.copy(
+                        activePanel = KeyboardPanel.KEYS,
+                        voiceStatus = VoiceStatus.IDLE,
+                        voicePartialText = "",
+                        voiceErrorMessage = null,
+                    )
+                }
+            }
+
+            override fun onPartialResults(partialResults: Bundle?) {
+                val partial = partialResults
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                    ?.trim()
+                if (!partial.isNullOrEmpty()) {
+                    uiStateFlow.update { it.copy(voicePartialText = partial) }
+                }
+            }
+
+            override fun onEvent(eventType: Int, params: Bundle?) = Unit
+        })
+
+        val langLocale = uiStateFlow.value.activeLanguage.speechLocale
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, langLocale)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, langLocale)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+
+        uiStateFlow.update {
+            it.copy(
+                activePanel = KeyboardPanel.VOICE,
+                voiceStatus = VoiceStatus.LISTENING,
+                voicePartialText = "",
+                voiceErrorMessage = null,
+            )
+        }
+        recognizer.startListening(intent)
+    }
+
+    private fun stopVoiceTyping() {
+        try {
+            speechRecognizer?.stopListening()
+            speechRecognizer?.cancel()
+            speechRecognizer?.destroy()
+        } catch (_: Exception) {
+            // Safe cleanup across vendor SpeechRecognizer implementations
+        }
+        speechRecognizer = null
     }
 
     private fun handleEmojiTap(emoji: String) {
@@ -562,26 +727,20 @@ class LipiInputMethodService :
         }
     }
 
-    private fun openAppSettings() {
+    private fun openAppTab(tabKey: String) {
         val intent = Intent(this, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra(MainActivity.EXTRA_OPEN_TAB, tabKey)
         }
         startActivity(intent)
     }
 
-    private fun setMode(mode: KeyboardMode, resetSuggestions: Boolean) {
-        commitPendingPhoneticBuffer()
-        uiStateFlow.update { current ->
-            current.copy(
-                mode = mode,
-                shiftState = ShiftState.OFF,
-                symbolPage = SymbolPage.NONE,
-                activePanel = KeyboardPanel.KEYS,
-                isNumericField = false,
-                phoneticBuffer = "",
-                suggestions = if (resetSuggestions) SuggestionEngine.getSuggestions("", mode) else current.suggestions,
-            )
+    private fun openAppForMicPermission() {
+        val intent = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra(MainActivity.EXTRA_REQUEST_MIC, true)
         }
+        startActivity(intent)
     }
 
     private fun commitPendingPhoneticBuffer() {
@@ -591,19 +750,19 @@ class LipiInputMethodService :
         val (primary, _) = SuggestionEngine.getPhoneticPrimaryAndSuggestions(buffer)
         ic?.commitText(primary, 1)
         uiStateFlow.update {
-            it.copy(
-                phoneticBuffer = "",
-                suggestions = SuggestionEngine.getSuggestions("", it.mode),
-            )
+            it.copy(phoneticBuffer = "", suggestions = emptyList())
         }
     }
 
     private fun updateNonPhoneticSuggestions(ic: InputConnection) {
-        val mode = uiStateFlow.value.mode
-        if (mode == KeyboardMode.BANGLA_PHONETIC) return
+        val layout = uiStateFlow.value.activeLanguage.scriptLayout
+        if (layout == KeyboardScriptLayout.BANGLA_PHONETIC) return
         val currentWord = extractCurrentWordBeforeCursor(ic)
         uiStateFlow.update {
-            it.copy(suggestions = SuggestionEngine.getSuggestions(currentWord, mode))
+            it.copy(
+                suggestions = SuggestionEngine.getSuggestions(currentWord, layout),
+                infoHintChip = null,
+            )
         }
     }
 
@@ -621,10 +780,10 @@ class LipiInputMethodService :
     private fun applyAutoCapIfNeeded(ic: InputConnection) {
         val state = uiStateFlow.value
         val prefs = preferencesFlow.value
-        if (state.mode == KeyboardMode.ENGLISH &&
-            state.shiftState == ShiftState.OFF &&
-            prefs.autoCapitalize
-        ) {
+        val layout = state.activeLanguage.scriptLayout
+        val isLatin = layout == KeyboardScriptLayout.LATIN_QWERTY ||
+            layout == KeyboardScriptLayout.LATIN_ACCENTED
+        if (isLatin && state.shiftState == ShiftState.OFF && prefs.autoCapitalize) {
             val info = currentInputEditorInfo ?: return
             if (ic.getCursorCapsMode(info.inputType) != 0) {
                 uiStateFlow.update { it.copy(shiftState = ShiftState.SINGLE) }

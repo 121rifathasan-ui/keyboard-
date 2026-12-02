@@ -1,16 +1,41 @@
 package com.example
 
-import com.example.data.KeyboardMode
+import com.example.data.KeyboardPreferences
+import com.example.data.KeyboardScriptLayout
+import com.example.data.KeyboardThemeId
+import com.example.data.WorldLanguages
 import com.example.ime.engine.BanglaPhoneticEngine
 import com.example.ime.engine.KeyboardLayouts
 import com.example.ime.engine.ShiftState
 import com.example.ime.engine.SuggestionEngine
 import com.example.ime.engine.SymbolPage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BanglaPhoneticEngineTest {
+
+    @Test
+    fun initialPreferencesStartWithEnglishOnly() {
+        val prefs = KeyboardPreferences()
+        assertEquals(listOf("en_US"), prefs.enabledLanguageIds)
+        assertEquals("en_US", prefs.activeLanguageId)
+    }
+
+    @Test
+    fun neonGlowBlackThemeEnablesAnimatedTapGlow() {
+        assertTrue(KeyboardThemeId.NEON_GLOW_DARK.palette.hasTapGlowAnimation)
+        assertTrue(KeyboardThemeId.NEON_GLOW_DARK.palette.glowPalette.size >= 5)
+        assertFalse(KeyboardThemeId.RIDMIK_AQUA.palette.hasTapGlowAnimation)
+    }
+
+    @Test
+    fun worldLanguagesCatalogExposesAllWorldLanguages() {
+        assertTrue(WorldLanguages.allLanguages.size >= 30)
+        assertEquals("English", WorldLanguages.findById("en_US").nativeName)
+        assertEquals(KeyboardScriptLayout.BANGLA_PROBHAT, WorldLanguages.findById("bn_probhat").scriptLayout)
+    }
 
     @Test
     fun transliteratesCommonBanglaWordsAccurately() {
@@ -47,25 +72,37 @@ class BanglaPhoneticEngineTest {
         val (_, mixedSuggestions) = SuggestionEngine.getPhoneticPrimaryAndSuggestions("hello")
         assertTrue(mixedSuggestions.contains("hello"))
 
-        val eng = SuggestionEngine.getSuggestions("key", KeyboardMode.ENGLISH)
+        val eng = SuggestionEngine.getSuggestions("key", KeyboardScriptLayout.LATIN_QWERTY)
         assertTrue(eng.contains("keyboard"))
+
+        assertTrue(SuggestionEngine.getSuggestions("", KeyboardScriptLayout.LATIN_QWERTY).isEmpty())
     }
 
     @Test
-    fun layoutsExposeAllRowsIncludingProbhatJatiyaAndNumericPad() {
-        KeyboardMode.entries.forEach { mode ->
-            val rows = KeyboardLayouts.getRows(
-                mode = mode,
+    fun layoutsExposeAllRowsAcrossCuratedWorldLanguagesAndNumericPad() {
+        WorldLanguages.curatedLanguages.forEach { lang ->
+            val rowsWithNumbers = KeyboardLayouts.getRowsForLanguage(
+                language = lang,
                 shiftState = ShiftState.OFF,
                 symbolPage = SymbolPage.NONE,
                 showNumberRow = true,
             )
-            assertEquals(5, rows.size)
-            assertTrue(rows.all { it.isNotEmpty() })
+            assertEquals(5, rowsWithNumbers.size)
+            assertTrue(rowsWithNumbers.all { it.isNotEmpty() })
+
+            val compactRows = KeyboardLayouts.getRowsForLanguage(
+                language = lang,
+                shiftState = ShiftState.OFF,
+                symbolPage = SymbolPage.NONE,
+                showNumberRow = false,
+            )
+            assertEquals(4, compactRows.size)
+            assertEquals(7, compactRows.last().size)
         }
 
-        val numericRows = KeyboardLayouts.getRows(
-            mode = KeyboardMode.ENGLISH,
+        val english = WorldLanguages.findById("en_US")
+        val numericRows = KeyboardLayouts.getRowsForLanguage(
+            language = english,
             shiftState = ShiftState.OFF,
             symbolPage = SymbolPage.NONE,
             showNumberRow = true,

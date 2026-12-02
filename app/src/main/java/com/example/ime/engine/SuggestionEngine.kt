@@ -1,10 +1,10 @@
 package com.example.ime.engine
 
-import com.example.data.KeyboardMode
+import com.example.data.KeyboardScriptLayout
 
 /**
  * Provides fast, offline word predictions, phonetic spelling overrides,
- * and Ridmik-style English passthrough chips in phonetic mode.
+ * and English passthrough chips for world keyboard scripts.
  */
 object SuggestionEngine {
 
@@ -121,12 +121,9 @@ object SuggestionEngine {
         "okay", "bro", "sister", "brother", "call", "text", "send", "wait", "coming",
     )
 
-    private val defaultQuickChipsBangla = listOf("আমি", "ভালো", "ধন্যবাদ", "কেমন")
-    private val defaultQuickChipsEnglish = listOf("Hello", "Thanks", "Okay", "Yes")
-
     fun getPhoneticPrimaryAndSuggestions(romanBuffer: String): Pair<String, List<String>> {
         if (romanBuffer.isEmpty()) {
-            return "" to defaultQuickChipsBangla
+            return "" to emptyList()
         }
         val lower = romanBuffer.lowercase()
         val algorithmic = BanglaPhoneticEngine.transliterate(romanBuffer)
@@ -151,7 +148,6 @@ object SuggestionEngine {
             if (algorithmic.isNotBlank() && algorithmic != exactOverride) add(algorithmic)
             prefixMatches.forEach { if (!contains(it)) add(it) }
             dictMatches.forEach { if (!contains(it)) add(it) }
-            // Ridmik-style English passthrough chip so mixed English words are 1 tap away!
             if (romanBuffer.length >= 2 && !contains(romanBuffer)) {
                 add(romanBuffer)
             }
@@ -160,18 +156,17 @@ object SuggestionEngine {
         return primary to ordered
     }
 
-    fun getSuggestions(currentWord: String, mode: KeyboardMode): List<String> {
-        return when (mode) {
-            KeyboardMode.BANGLA_PHONETIC -> getPhoneticPrimaryAndSuggestions(currentWord).second
-            KeyboardMode.BANGLA_PROBHAT, KeyboardMode.BANGLA_JATIYA -> {
-                if (currentWord.isBlank()) return defaultQuickChipsBangla
+    fun getSuggestions(currentWord: String, scriptLayout: KeyboardScriptLayout): List<String> {
+        if (currentWord.isBlank()) return emptyList()
+        return when (scriptLayout) {
+            KeyboardScriptLayout.BANGLA_PHONETIC -> getPhoneticPrimaryAndSuggestions(currentWord).second
+            KeyboardScriptLayout.BANGLA_PROBHAT, KeyboardScriptLayout.BANGLA_JATIYA -> {
                 val matches = banglaDictionary
                     .filter { it.startsWith(currentWord) && it != currentWord }
-                    .take(3)
+                    .take(4)
                 if (matches.isEmpty()) listOf(currentWord) else matches
             }
-            KeyboardMode.ENGLISH -> {
-                if (currentWord.isBlank()) return defaultQuickChipsEnglish
+            KeyboardScriptLayout.LATIN_QWERTY, KeyboardScriptLayout.LATIN_ACCENTED -> {
                 val lower = currentWord.lowercase()
                 val isCapitalized = currentWord.firstOrNull()?.isUpperCase() == true
                 val matches = englishDictionary
@@ -182,8 +177,9 @@ object SuggestionEngine {
                         if (isCapitalized) word.replaceFirstChar { it.uppercaseChar() } else word
                     }
                     .toList()
-                if (matches.isEmpty()) listOf(currentWord) else matches.take(4)
+                if (matches.isEmpty()) listOf(currentWord) else matches
             }
+            else -> emptyList()
         }
     }
 }

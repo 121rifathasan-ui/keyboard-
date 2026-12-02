@@ -2,6 +2,15 @@ package com.example.ime
 
 import android.view.inputmethod.EditorInfo
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,7 +45,9 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.automirrored.rounded.KeyboardReturn
 import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.ContentPaste
@@ -45,32 +56,45 @@ import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.KeyboardCapslock
-import androidx.compose.material.icons.rounded.KeyboardHide
 import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.OpenWith
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Pin
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.SentimentSatisfiedAlt
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.SpaceBar
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -85,10 +109,12 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.data.KeyboardMode
 import com.example.data.KeyboardPalette
 import com.example.data.KeyboardPreferences
+import com.example.data.KeyboardScriptLayout
 import com.example.data.SpaceSwipeAction
+import com.example.data.WorldLanguage
+import com.example.data.WorldLanguages
 import com.example.ime.engine.KeyAction
 import com.example.ime.engine.KeySpec
 import com.example.ime.engine.KeyboardLayouts
@@ -106,6 +132,7 @@ enum class KeyboardPanel {
     EMOJI,
     CLIPBOARD,
     EDIT,
+    VOICE,
 }
 
 enum class TextEditAction {
@@ -119,23 +146,44 @@ enum class TextEditAction {
     DOWN,
 }
 
+enum class VoiceStatus {
+    IDLE,
+    LISTENING,
+    PERMISSION_NEEDED,
+    UNAVAILABLE,
+    ERROR,
+}
+
 data class KeyboardUiState(
-    val mode: KeyboardMode = KeyboardMode.BANGLA_PHONETIC,
+    val activeLanguage: WorldLanguage = WorldLanguages.curatedLanguages.first(),
     val shiftState: ShiftState = ShiftState.OFF,
     val symbolPage: SymbolPage = SymbolPage.NONE,
     val activePanel: KeyboardPanel = KeyboardPanel.KEYS,
     val phoneticBuffer: String = "",
     val suggestions: List<String> = emptyList(),
+    val infoHintChip: String? = null,
     val imeAction: Int = EditorInfo.IME_ACTION_UNSPECIFIED,
     val isNumericField: Boolean = false,
     val systemClipboardText: String? = null,
-    val showSystemSwitchKey: Boolean = true,
+    val voiceStatus: VoiceStatus = VoiceStatus.IDLE,
+    val voicePartialText: String = "",
+    val voiceErrorMessage: String? = null,
 )
 
 private data class PressedPreview(
     val label: String,
     val centerX: Float,
     val topY: Float,
+)
+
+private data class TapGlowWave(
+    val id: Long,
+    val center: Offset,
+    val c1: Color,
+    val c2: Color,
+    val c3: Color,
+    val c4: Color,
+    val startedAtNanos: Long,
 )
 
 @Composable
@@ -153,18 +201,40 @@ fun LipiKeyboardRoot(
     onSwitchLanguageLongPress: () -> Unit,
     onToggleSymbols: () -> Unit,
     onToggleMoreSymbols: () -> Unit,
-    onSelectMode: (KeyboardMode) -> Unit,
     onSuggestionTap: (String) -> Unit,
+    onInfoHintTap: () -> Unit,
     onPanelChange: (KeyboardPanel) -> Unit,
+    onToggleNumberRow: () -> Unit,
+    onStartVoiceTyping: () -> Unit,
+    onStopVoiceTyping: () -> Unit,
+    onGrantMicPermission: () -> Unit,
     onEmojiTap: (String) -> Unit,
     onSnippetTap: (String) -> Unit,
     onEditAction: (TextEditAction) -> Unit,
+    onOpenLanguagesInApp: () -> Unit,
+    onOpenThemesInApp: () -> Unit,
     onOpenSettings: () -> Unit,
-    onHideKeyboard: () -> Unit,
 ) {
     val palette = preferences.themeId.palette
     var rootPosition by remember { mutableStateOf(Offset.Zero) }
     var activePreview by remember { mutableStateOf<PressedPreview?>(null) }
+    val activeWaves = remember { mutableStateListOf<TapGlowWave>() }
+    var waveIdSeq by remember { mutableLongStateOf(0L) }
+    var animationFrameNanos by remember { mutableLongStateOf(0L) }
+
+    LaunchedEffect(activeWaves.isNotEmpty(), palette.hasTapGlowAnimation) {
+        if (!palette.hasTapGlowAnimation) {
+            activeWaves.clear()
+            return@LaunchedEffect
+        }
+        while (activeWaves.isNotEmpty()) {
+            withFrameNanos {
+                val now = System.nanoTime()
+                animationFrameNanos = now
+                activeWaves.removeAll { now - it.startedAtNanos > 780_000_000L }
+            }
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -176,30 +246,71 @@ fun LipiKeyboardRoot(
             }
             .testTag("lipi_keyboard_root"),
     ) {
+        if (palette.hasTapGlowAnimation && activeWaves.isNotEmpty()) {
+            val frameNow = animationFrameNanos
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val maxRadius = 290.dp.toPx()
+                activeWaves.forEach { wave ->
+                    val elapsedMs = ((frameNow - wave.startedAtNanos).coerceAtLeast(0L)) / 1_000_000f
+                    val progress = (elapsedMs / 760f).coerceIn(0f, 1f)
+                    val eased = 1f - (1f - progress) * (1f - progress)
+                    val radius = (36.dp.toPx() + maxRadius * eased).coerceAtLeast(1f)
+                    val fade = (1f - progress).coerceIn(0f, 1f)
+
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            0.0f to wave.c1.copy(alpha = 0.92f * fade),
+                            0.30f to wave.c2.copy(alpha = 0.78f * fade),
+                            0.58f to wave.c3.copy(alpha = 0.56f * fade),
+                            0.82f to wave.c4.copy(alpha = 0.30f * fade),
+                            1.0f to Color.Transparent,
+                            center = wave.center,
+                            radius = radius,
+                        ),
+                        radius = radius,
+                        center = wave.center,
+                    )
+                    drawCircle(
+                        color = wave.c1.copy(alpha = 0.62f * fade),
+                        radius = (radius * 0.38f).coerceAtLeast(1f),
+                        center = wave.center,
+                        style = Stroke(width = (18.dp.toPx() * fade).coerceAtLeast(1.5f)),
+                    )
+                    drawCircle(
+                        color = wave.c2.copy(alpha = 0.54f * fade),
+                        radius = (radius * 0.64f).coerceAtLeast(1f),
+                        center = wave.center,
+                        style = Stroke(width = (14.dp.toPx() * fade).coerceAtLeast(1.5f)),
+                    )
+                    drawCircle(
+                        color = wave.c3.copy(alpha = 0.44f * fade),
+                        radius = (radius * 0.88f).coerceAtLeast(1f),
+                        center = wave.center,
+                        style = Stroke(width = (10.dp.toPx() * fade).coerceAtLeast(1.2f)),
+                    )
+                }
+            }
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 4.dp),
         ) {
-            // Ridmik-style Top Bar: Language Tabs + Action Icons
-            RidmikTopTabBar(
+            RidmikUtilityTopBar(
                 uiState = uiState,
                 preferences = preferences,
                 palette = palette,
-                onSelectMode = onSelectMode,
+                onSwitchLanguageTap = onSwitchLanguageTap,
                 onPanelChange = onPanelChange,
+                onToggleNumberRow = onToggleNumberRow,
+                onStartVoiceTyping = onStartVoiceTyping,
+                onOpenLanguagesInApp = onOpenLanguagesInApp,
+                onOpenThemesInApp = onOpenThemesInApp,
                 onOpenSettings = onOpenSettings,
-                onHideKeyboard = onHideKeyboard,
+                onSuggestionTap = onSuggestionTap,
+                onInfoHintTap = onInfoHintTap,
             )
-
-            // Candidate / Suggestion Bar (hidden on numeric pad)
-            if (!uiState.isNumericField && uiState.activePanel == KeyboardPanel.KEYS) {
-                CandidateSuggestionBar(
-                    uiState = uiState,
-                    palette = palette,
-                    onSuggestionTap = onSuggestionTap,
-                )
-            }
 
             AnimatedContent(
                 targetState = uiState.activePanel,
@@ -208,14 +319,14 @@ fun LipiKeyboardRoot(
                 when (panel) {
                     KeyboardPanel.KEYS -> {
                         val rows = remember(
-                            uiState.mode,
+                            uiState.activeLanguage,
                             uiState.shiftState,
                             uiState.symbolPage,
                             preferences.showNumberRow,
                             uiState.isNumericField,
                         ) {
-                            KeyboardLayouts.getRows(
-                                mode = uiState.mode,
+                            KeyboardLayouts.getRowsForLanguage(
+                                language = uiState.activeLanguage,
                                 shiftState = uiState.shiftState,
                                 symbolPage = uiState.symbolPage,
                                 showNumberRow = preferences.showNumberRow,
@@ -226,14 +337,14 @@ fun LipiKeyboardRoot(
                         val keyHeight = preferences.heightPreset.keyHeightDp.dp
                         val actualRowHeight = when {
                             uiState.isNumericField -> (keyHeight + 6.dp)
-                            rows.size >= 5 -> (keyHeight - 4.dp)
-                            else -> keyHeight
+                            rows.size >= 5 -> (keyHeight - 3.dp)
+                            else -> (keyHeight + 2.dp)
                         }
 
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 4.dp, vertical = 5.dp),
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
                             verticalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             rows.forEach { rowKeys ->
@@ -266,6 +377,38 @@ fun LipiKeyboardRoot(
                                                     activePreview = null
                                                 }
                                             },
+                                            onPressPulse = { keyCenterInRoot, pressedAccentColor ->
+                                                if (palette.hasTapGlowAnimation && keyCenterInRoot != Offset.Zero) {
+                                                    val localCenter = Offset(
+                                                        x = keyCenterInRoot.x - rootPosition.x,
+                                                        y = keyCenterInRoot.y - rootPosition.y,
+                                                    )
+                                                    val now = System.nanoTime()
+                                                    animationFrameNanos = now
+                                                    val seq = waveIdSeq++
+                                                    val pool = palette.glowPalette
+                                                    val startIdx = if (pool.isNotEmpty()) {
+                                                        val idx = pool.indexOf(pressedAccentColor)
+                                                        if (idx >= 0) idx else (seq % pool.size).toInt()
+                                                    } else {
+                                                        0
+                                                    }
+                                                    val c2 = if (pool.isNotEmpty()) pool[(startIdx + 1) % pool.size] else palette.glowSecondary
+                                                    val c3 = if (pool.isNotEmpty()) pool[(startIdx + 3) % pool.size] else palette.glowPrimary
+                                                    val c4 = if (pool.isNotEmpty()) pool[(startIdx + 5) % pool.size] else palette.glowSecondary
+                                                    activeWaves.add(
+                                                        TapGlowWave(
+                                                            id = seq,
+                                                            center = localCenter,
+                                                            c1 = pressedAccentColor,
+                                                            c2 = c2,
+                                                            c3 = c3,
+                                                            c4 = c4,
+                                                            startedAtNanos = now,
+                                                        ),
+                                                    )
+                                                }
+                                            },
                                             onTap = {
                                                 when (spec.action) {
                                                     is KeyAction.Text -> onKeyTap(spec)
@@ -276,6 +419,7 @@ fun LipiKeyboardRoot(
                                                     KeyAction.ToggleSymbols -> onToggleSymbols()
                                                     KeyAction.ToggleMoreSymbols -> onToggleMoreSymbols()
                                                     KeyAction.SwitchLanguage -> onSwitchLanguageTap()
+                                                    KeyAction.ToggleEmoji -> onPanelChange(KeyboardPanel.EMOJI)
                                                 }
                                             },
                                             onLongPress = {
@@ -326,11 +470,27 @@ fun LipiKeyboardRoot(
                             onBackToKeys = { onPanelChange(KeyboardPanel.KEYS) },
                         )
                     }
+
+                    KeyboardPanel.VOICE -> {
+                        VoiceTypingPanel(
+                            palette = palette,
+                            language = uiState.activeLanguage,
+                            status = uiState.voiceStatus,
+                            partialText = uiState.voicePartialText,
+                            errorMessage = uiState.voiceErrorMessage,
+                            onRetry = onStartVoiceTyping,
+                            onStop = onStopVoiceTyping,
+                            onGrantMicPermission = onGrantMicPermission,
+                            onBackToKeys = {
+                                onStopVoiceTyping()
+                                onPanelChange(KeyboardPanel.KEYS)
+                            },
+                        )
+                    }
                 }
             }
         }
 
-        // In-window floating key preview bubble
         val preview = activePreview
         if (preview != null) {
             val density = LocalDensity.current
@@ -362,165 +522,208 @@ fun LipiKeyboardRoot(
 }
 
 @Composable
-private fun RidmikTopTabBar(
+private fun RidmikUtilityTopBar(
     uiState: KeyboardUiState,
     preferences: KeyboardPreferences,
     palette: KeyboardPalette,
-    onSelectMode: (KeyboardMode) -> Unit,
+    onSwitchLanguageTap: () -> Unit,
     onPanelChange: (KeyboardPanel) -> Unit,
+    onToggleNumberRow: () -> Unit,
+    onStartVoiceTyping: () -> Unit,
+    onOpenLanguagesInApp: () -> Unit,
+    onOpenThemesInApp: () -> Unit,
     onOpenSettings: () -> Unit,
-    onHideKeyboard: () -> Unit,
+    onSuggestionTap: (String) -> Unit,
+    onInfoHintTap: () -> Unit,
 ) {
-    val fixedMode = preferences.preferredFixedBangla
-    val tabs = remember(fixedMode) {
-        listOf(KeyboardMode.BANGLA_PHONETIC, fixedMode, KeyboardMode.ENGLISH)
-    }
+    val showSuggestions = uiState.activePanel == KeyboardPanel.KEYS &&
+        (uiState.suggestions.isNotEmpty() || uiState.phoneticBuffer.isNotEmpty() || uiState.infoHintChip != null)
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(38.dp)
-            .background(palette.toolbarBackground)
-            .padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        // Ridmik-style direct mode tabs: ফনেটিক | প্রভাত | EN
+    if (showSuggestions) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(42.dp)
+                .background(palette.toolbarBackground)
+                .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            tabs.forEach { tabMode ->
-                val isSelected = uiState.mode == tabMode && uiState.activePanel == KeyboardPanel.KEYS
-                Surface(
-                    onClick = { onSelectMode(tabMode) },
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (isSelected) palette.accentKeyBackground else Color.Transparent,
-                    modifier = Modifier
-                        .height(28.dp)
-                        .testTag("mode_tab_${tabMode.name}"),
-                ) {
-                    Box(
-                        modifier = Modifier.padding(horizontal = 9.dp),
-                        contentAlignment = Alignment.Center,
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (uiState.infoHintChip != null) {
+                    Surface(
+                        onClick = onInfoHintTap,
+                        shape = RoundedCornerShape(8.dp),
+                        color = palette.accentKeyBackground,
+                        modifier = Modifier.height(30.dp),
                     ) {
-                        Text(
-                            text = tabMode.shortBadge,
-                            color = if (isSelected) palette.onAccentKey else palette.keyHintText,
-                            fontFamily = BanglaBodyFontFamily,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            fontSize = 12.sp,
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Public,
+                                contentDescription = null,
+                                tint = palette.onAccentKey,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = uiState.infoHintChip,
+                                color = palette.onAccentKey,
+                                fontFamily = BanglaBodyFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp,
+                            )
+                        }
+                    }
+                }
+
+                if (uiState.activeLanguage.scriptLayout == KeyboardScriptLayout.BANGLA_PHONETIC &&
+                    uiState.phoneticBuffer.isNotEmpty()
+                ) {
+                    Text(
+                        text = "${uiState.phoneticBuffer} →",
+                        color = palette.keyHintText,
+                        fontFamily = DisplayFontFamily,
+                        fontSize = 12.sp,
+                    )
+                }
+
+                uiState.suggestions.forEachIndexed { idx, word ->
+                    val isPrimary = idx == 0 && uiState.phoneticBuffer.isNotEmpty()
+                    Surface(
+                        onClick = { onSuggestionTap(word) },
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (isPrimary) palette.suggestionHighlightBg else palette.suggestionChipBg,
+                        modifier = Modifier.height(30.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 11.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = word,
+                                color = palette.keyText,
+                                fontFamily = BanglaBodyFontFamily,
+                                fontWeight = if (isPrimary) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 14.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        // Utility tools row
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ToolbarIconButton(
-                icon = if (uiState.activePanel == KeyboardPanel.EMOJI) Icons.Rounded.Keyboard else Icons.Rounded.SentimentSatisfiedAlt,
-                tint = if (uiState.activePanel == KeyboardPanel.EMOJI) palette.accentKeyBackground else palette.keyHintText,
-                contentDescription = stringResource(R.string.cd_emoji),
-                onClick = {
-                    onPanelChange(if (uiState.activePanel == KeyboardPanel.EMOJI) KeyboardPanel.KEYS else KeyboardPanel.EMOJI)
-                },
-            )
-            ToolbarIconButton(
-                icon = if (uiState.activePanel == KeyboardPanel.CLIPBOARD) Icons.Rounded.Keyboard else Icons.Rounded.ContentPaste,
-                tint = if (uiState.activePanel == KeyboardPanel.CLIPBOARD) palette.accentKeyBackground else palette.keyHintText,
-                contentDescription = stringResource(R.string.cd_clipboard),
-                onClick = {
-                    onPanelChange(if (uiState.activePanel == KeyboardPanel.CLIPBOARD) KeyboardPanel.KEYS else KeyboardPanel.CLIPBOARD)
-                },
-            )
-            ToolbarIconButton(
-                icon = if (uiState.activePanel == KeyboardPanel.EDIT) Icons.Rounded.Keyboard else Icons.Rounded.OpenWith,
-                tint = if (uiState.activePanel == KeyboardPanel.EDIT) palette.accentKeyBackground else palette.keyHintText,
-                contentDescription = stringResource(R.string.cd_edit_tools),
-                onClick = {
-                    onPanelChange(if (uiState.activePanel == KeyboardPanel.EDIT) KeyboardPanel.KEYS else KeyboardPanel.EDIT)
-                },
-            )
-            ToolbarIconButton(
-                icon = Icons.Rounded.Settings,
-                tint = palette.keyHintText,
-                contentDescription = stringResource(R.string.cd_settings),
-                onClick = onOpenSettings,
-            )
-            ToolbarIconButton(
-                icon = Icons.Rounded.KeyboardHide,
-                tint = palette.keyHintText,
-                contentDescription = stringResource(R.string.cd_hide_keyboard),
-                onClick = onHideKeyboard,
+            ToolbarUtilityIcon(
+                icon = Icons.Rounded.Mic,
+                tint = palette.toolbarIconTint,
+                contentDescription = stringResource(R.string.cd_voice_typing),
+                testTag = "toolbar_mic_button",
+                onClick = onStartVoiceTyping,
             )
         }
+        return
     }
-}
 
-@Composable
-private fun CandidateSuggestionBar(
-    uiState: KeyboardUiState,
-    palette: KeyboardPalette,
-    onSuggestionTap: (String) -> Unit,
-) {
+    // Idle top icon row matching reference screenshots
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(34.dp)
-            .background(palette.boardBackground)
-            .padding(horizontal = 6.dp, vertical = 3.dp)
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .height(42.dp)
+            .background(palette.toolbarBackground)
+            .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        if (uiState.mode == KeyboardMode.BANGLA_PHONETIC && uiState.phoneticBuffer.isNotEmpty()) {
-            Text(
-                text = "${uiState.phoneticBuffer} →",
-                color = palette.keyHintText,
-                fontFamily = DisplayFontFamily,
-                fontSize = 11.sp,
-                modifier = Modifier.padding(horizontal = 2.dp),
-            )
-        }
-
-        uiState.suggestions.forEachIndexed { idx, word ->
-            val isPrimary = idx == 0 && uiState.phoneticBuffer.isNotEmpty()
-            Surface(
-                onClick = { onSuggestionTap(word) },
-                shape = RoundedCornerShape(7.dp),
-                color = if (isPrimary) palette.suggestionHighlightBg else palette.suggestionChipBg,
-                modifier = Modifier.height(28.dp),
-            ) {
-                Box(
-                    modifier = Modifier.padding(horizontal = 11.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = word,
-                        color = if (isPrimary) palette.accentKeyBackground else palette.keyText,
-                        fontFamily = BanglaBodyFontFamily,
-                        fontWeight = if (isPrimary) FontWeight.Bold else FontWeight.Medium,
-                        fontSize = 14.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
+        ToolbarUtilityIcon(
+            icon = Icons.Rounded.Translate,
+            tint = palette.toolbarIconTint,
+            contentDescription = stringResource(R.string.cd_globe),
+            onClick = onSwitchLanguageTap,
+        )
+        ToolbarUtilityIcon(
+            icon = Icons.Rounded.SentimentSatisfiedAlt,
+            tint = if (uiState.activePanel == KeyboardPanel.EMOJI) palette.accentKeyBackground else palette.toolbarIconTint,
+            contentDescription = stringResource(R.string.cd_emoji),
+            onClick = {
+                onPanelChange(if (uiState.activePanel == KeyboardPanel.EMOJI) KeyboardPanel.KEYS else KeyboardPanel.EMOJI)
+            },
+        )
+        ToolbarUtilityIcon(
+            icon = Icons.Rounded.Public,
+            tint = palette.toolbarIconTint,
+            contentDescription = stringResource(R.string.cd_add_languages),
+            onClick = onOpenLanguagesInApp,
+        )
+        ToolbarUtilityIcon(
+            icon = Icons.Rounded.ContentPaste,
+            tint = if (uiState.activePanel == KeyboardPanel.CLIPBOARD) palette.accentKeyBackground else palette.toolbarIconTint,
+            contentDescription = stringResource(R.string.cd_clipboard),
+            onClick = {
+                onPanelChange(if (uiState.activePanel == KeyboardPanel.CLIPBOARD) KeyboardPanel.KEYS else KeyboardPanel.CLIPBOARD)
+            },
+        )
+        ToolbarUtilityIcon(
+            icon = Icons.Rounded.Code,
+            tint = if (uiState.activePanel == KeyboardPanel.EDIT) palette.accentKeyBackground else palette.toolbarIconTint,
+            contentDescription = stringResource(R.string.cd_edit_tools),
+            onClick = {
+                onPanelChange(if (uiState.activePanel == KeyboardPanel.EDIT) KeyboardPanel.KEYS else KeyboardPanel.EDIT)
+            },
+        )
+        ToolbarUtilityIcon(
+            icon = Icons.Rounded.Pin,
+            tint = if (preferences.showNumberRow) palette.accentKeyBackground else palette.toolbarIconTint,
+            contentDescription = stringResource(R.string.cd_number_row),
+            onClick = onToggleNumberRow,
+        )
+        ToolbarUtilityIcon(
+            icon = Icons.Rounded.AutoAwesome,
+            tint = Color(0xFF1F7A3E),
+            contentDescription = stringResource(R.string.cd_languages_shortcut),
+            onClick = onOpenLanguagesInApp,
+        )
+        ToolbarUtilityIcon(
+            icon = Icons.Rounded.Palette,
+            tint = palette.toolbarIconTint,
+            contentDescription = stringResource(R.string.cd_themes),
+            onClick = onOpenThemesInApp,
+        )
+        ToolbarUtilityIcon(
+            icon = Icons.Rounded.MoreHoriz,
+            tint = palette.toolbarIconTint,
+            contentDescription = stringResource(R.string.cd_settings),
+            onClick = onOpenSettings,
+        )
+        ToolbarUtilityIcon(
+            icon = Icons.Rounded.Mic,
+            tint = if (uiState.activePanel == KeyboardPanel.VOICE) palette.accentKeyBackground else palette.toolbarIconTint,
+            contentDescription = stringResource(R.string.cd_voice_typing),
+            testTag = "toolbar_mic_button",
+            onClick = onStartVoiceTyping,
+        )
     }
 }
 
 @Composable
-private fun ToolbarIconButton(
+private fun ToolbarUtilityIcon(
     icon: ImageVector,
     tint: Color,
     contentDescription: String,
+    testTag: String? = null,
     onClick: () -> Unit,
 ) {
     Box(
         modifier = Modifier
-            .size(32.dp)
+            .size(34.dp)
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .clip(CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -529,7 +732,7 @@ private fun ToolbarIconButton(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = tint,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(20.dp),
         )
     }
 }
@@ -543,6 +746,7 @@ private fun KeyboardKeyItem(
     spaceSwipeAction: SpaceSwipeAction,
     modifier: Modifier = Modifier,
     onPreviewChange: (String?, Offset?) -> Unit,
+    onPressPulse: (Offset, Color) -> Unit,
     onTap: () -> Unit,
     onLongPress: () -> Unit,
     onBackspaceRepeatStep: () -> Unit,
@@ -550,6 +754,14 @@ private fun KeyboardKeyItem(
 ) {
     var isPressed by remember { mutableStateOf(false) }
     var keyTopCenter by remember { mutableStateOf(Offset.Zero) }
+    var keyCenter by remember { mutableStateOf(Offset.Zero) }
+    var tapColorCursor by remember(spec.label) { mutableIntStateOf(abs(spec.label.hashCode())) }
+    var activeKeyGlowColor by remember(palette) {
+        val pool = palette.glowPalette
+        mutableStateOf(
+            if (pool.isNotEmpty()) pool[abs(spec.label.hashCode()) % pool.size] else palette.glowPrimary
+        )
+    }
     val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
 
@@ -558,19 +770,67 @@ private fun KeyboardKeyItem(
     val currentOnBackspaceStep by rememberUpdatedState(onBackspaceRepeatStep)
     val currentOnSpaceSwipe by rememberUpdatedState(onSpaceSwipeStep)
     val currentOnPreview by rememberUpdatedState(onPreviewChange)
+    val currentOnPressPulse by rememberUpdatedState(onPressPulse)
     val currentSwipeMode by rememberUpdatedState(spaceSwipeAction)
+    val currentPalette by rememberUpdatedState(palette)
 
-    val bgColor = when {
+    LaunchedEffect(isPressed, palette.hasTapGlowAnimation) {
+        if (!isPressed || !palette.hasTapGlowAnimation) return@LaunchedEffect
+        val pool = palette.glowPalette
+        if (pool.isEmpty()) return@LaunchedEffect
+        while (true) {
+            delay(340)
+            tapColorCursor = (tapColorCursor + 1) % pool.size
+            val shifted = pool[tapColorCursor]
+            activeKeyGlowColor = shifted
+            currentOnPressPulse(keyCenter, shifted)
+        }
+    }
+
+    val idleBgColor = when {
         spec.isAccent -> palette.accentKeyBackground
-        isPressed -> palette.keyPressedBackground
-        spec.action == KeyAction.Shift && shiftState != ShiftState.OFF -> palette.accentKeyBackground.copy(alpha = 0.25f)
+        spec.action == KeyAction.Shift && shiftState != ShiftState.OFF -> palette.keyBackground
         spec.isModifier -> palette.modifierKeyBackground
         else -> palette.keyBackground
     }
+    val targetBgColor = when {
+        palette.hasTapGlowAnimation && isPressed -> activeKeyGlowColor.copy(alpha = 0.94f)
+        palette.hasTapGlowAnimation && !spec.isAccent -> idleBgColor.copy(alpha = 0.78f)
+        isPressed -> palette.keyPressedBackground
+        else -> idleBgColor
+    }
+    val bgColor by animateColorAsState(
+        targetValue = targetBgColor,
+        animationSpec = tween(
+            durationMillis = if (!palette.hasTapGlowAnimation) 40 else if (isPressed) 35 else 460,
+        ),
+        label = "key_bg_glow",
+    )
+
+    val keyScale by animateFloatAsState(
+        targetValue = if (palette.hasTapGlowAnimation && isPressed) 0.91f else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 750f),
+        label = "key_tap_scale",
+    )
+
+    val animatedBorderColor by animateColorAsState(
+        targetValue = when {
+            !palette.hasTapGlowAnimation -> Color.Transparent
+            isPressed -> activeKeyGlowColor
+            else -> palette.keyBorderColor
+        },
+        animationSpec = tween(durationMillis = if (isPressed) 35 else 420),
+        label = "key_glow_border",
+    )
+
+    val needsDarkInkOnGlow = palette.hasTapGlowAnimation && isPressed &&
+        (activeKeyGlowColor.red * 0.299f + activeKeyGlowColor.green * 0.587f + activeKeyGlowColor.blue * 0.114f) > 0.62f
 
     val textColor = when {
+        needsDarkInkOnGlow -> Color(0xFF071412)
         spec.isAccent -> palette.onAccentKey
         spec.action == KeyAction.Shift && shiftState != ShiftState.OFF -> palette.accentKeyBackground
+        spec.isModifier -> palette.onModifierKey
         else -> palette.keyText
     }
 
@@ -578,21 +838,45 @@ private fun KeyboardKeyItem(
 
     Box(
         modifier = modifier
+            .scale(keyScale)
             .onGloballyPositioned { coords ->
                 val pos = coords.positionInRoot()
                 keyTopCenter = Offset(pos.x + coords.size.width / 2f, pos.y)
+                keyCenter = Offset(
+                    pos.x + coords.size.width / 2f,
+                    pos.y + coords.size.height / 2f,
+                )
             }
-            .clip(RoundedCornerShape(7.dp))
+            .clip(RoundedCornerShape(6.dp))
             .background(palette.keyShadow)
             .padding(bottom = 1.5.dp)
-            .clip(RoundedCornerShape(7.dp))
+            .clip(RoundedCornerShape(6.dp))
             .background(bgColor)
+            .then(
+                if (palette.hasTapGlowAnimation) {
+                    Modifier.border(
+                        width = if (isPressed) 1.6.dp else 0.8.dp,
+                        color = animatedBorderColor,
+                        shape = RoundedCornerShape(6.dp),
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .pointerInput(spec.action) {
                 val cursorStepPx = with(density) { 16.dp.toPx() }
                 val langSwipePx = with(density) { 42.dp.toPx() }
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    val pool = currentPalette.glowPalette
+                    if (pool.isNotEmpty()) {
+                        activeKeyGlowColor = pool[tapColorCursor % pool.size]
+                        tapColorCursor = (tapColorCursor + 2) % pool.size
+                    } else {
+                        activeKeyGlowColor = currentPalette.glowPrimary
+                    }
                     isPressed = true
+                    currentOnPressPulse(keyCenter, activeKeyGlowColor)
                     if (isTextKey) {
                         currentOnPreview(spec.label, keyTopCenter)
                     }
@@ -682,9 +966,30 @@ private fun KeyboardKeyItem(
                 )
             }
             KeyAction.SwitchLanguage -> {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        imageVector = Icons.Rounded.Language,
+                        contentDescription = stringResource(R.string.cd_globe),
+                        tint = palette.toolbarIconTint,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .align(Alignment.Center),
+                    )
+                    Text(
+                        text = "...",
+                        color = textColor.copy(alpha = 0.85f),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 4.dp, bottom = 1.dp),
+                    )
+                }
+            }
+            KeyAction.ToggleEmoji -> {
                 Icon(
-                    imageVector = Icons.Rounded.Language,
-                    contentDescription = stringResource(R.string.cd_globe),
+                    imageVector = Icons.Rounded.SentimentSatisfiedAlt,
+                    contentDescription = stringResource(R.string.cd_emoji),
                     tint = textColor,
                     modifier = Modifier.size(20.dp),
                 )
@@ -711,28 +1016,23 @@ private fun KeyboardKeyItem(
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     Text(
-                        text = "‹",
-                        color = palette.keyHintText.copy(alpha = 0.7f),
-                        fontSize = 13.sp,
-                    )
-                    Icon(
-                        imageVector = Icons.Rounded.SpaceBar,
-                        contentDescription = null,
-                        tint = palette.keyHintText,
-                        modifier = Modifier.size(15.dp),
+                        text = "◀",
+                        color = palette.keyHintText.copy(alpha = 0.85f),
+                        fontSize = 9.sp,
                     )
                     Text(
                         text = spec.label,
-                        color = palette.keyHintText,
+                        color = palette.keyText.copy(alpha = 0.8f),
                         fontFamily = BanglaBodyFontFamily,
                         fontWeight = FontWeight.Medium,
-                        fontSize = 12.sp,
+                        fontSize = 15.sp,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "›",
-                        color = palette.keyHintText.copy(alpha = 0.7f),
-                        fontSize = 13.sp,
+                        text = "▶",
+                        color = palette.keyHintText.copy(alpha = 0.85f),
+                        fontSize = 9.sp,
                     )
                 }
             }
@@ -741,25 +1041,199 @@ private fun KeyboardKeyItem(
                     if (!spec.secondaryLabel.isNullOrEmpty()) {
                         Text(
                             text = spec.secondaryLabel,
-                            color = palette.keyHintText,
+                            color = if (spec.isModifier) textColor.copy(alpha = 0.85f) else palette.keyHintText,
                             fontFamily = BanglaBodyFontFamily,
-                            fontSize = 10.sp,
+                            fontSize = if (spec.isCompactText) 9.sp else 11.sp,
+                            fontWeight = FontWeight.SemiBold,
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(top = 2.dp, end = 4.dp),
+                                .padding(top = 1.dp, end = 3.dp),
+                        )
+                    }
+                    if (spec.isModifier && (spec.output == "," || spec.output == "." || spec.output == "।")) {
+                        Text(
+                            text = "...",
+                            color = textColor.copy(alpha = 0.85f),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(end = 3.dp, bottom = 1.dp),
                         )
                     }
                     Text(
                         text = spec.label,
                         color = textColor,
                         fontFamily = BanglaBodyFontFamily,
-                        fontWeight = if (spec.isModifier) FontWeight.SemiBold else FontWeight.Medium,
-                        fontSize = if (spec.isModifier) 13.sp else 19.sp,
+                        fontWeight = if (spec.isModifier) FontWeight.Bold else FontWeight.Medium,
+                        fontSize = when {
+                            spec.isModifier -> 15.sp
+                            spec.isCompactText -> 17.sp
+                            else -> 21.sp
+                        },
                         modifier = Modifier.align(Alignment.Center),
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun VoiceTypingPanel(
+    palette: KeyboardPalette,
+    language: WorldLanguage,
+    status: VoiceStatus,
+    partialText: String,
+    errorMessage: String?,
+    onRetry: () -> Unit,
+    onStop: () -> Unit,
+    onGrantMicPermission: () -> Unit,
+    onBackToKeys: () -> Unit,
+) {
+    val pulseTransition = rememberInfiniteTransition(label = "voice_pulse")
+    val pulseScale by pulseTransition.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.12f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(650),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "pulse_scale",
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(224.dp)
+            .padding(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = palette.keyBackground,
+            ) {
+                Text(
+                    text = "Voice • ${language.nativeName}",
+                    color = palette.keyText,
+                    fontFamily = BanglaBodyFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                )
+            }
+            IconButton(onClick = onBackToKeys) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Back to keyboard",
+                    tint = palette.toolbarIconTint,
+                )
+            }
+        }
+
+        when (status) {
+            VoiceStatus.PERMISSION_NEEDED -> {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "ভয়েস টাইপিংয়ের জন্য মাইক্রোফোন পারমিশন দিন",
+                        color = palette.keyText,
+                        fontFamily = BanglaBodyFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                    )
+                    Button(
+                        onClick = onGrantMicPermission,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.accentKeyBackground,
+                            contentColor = palette.onAccentKey,
+                        ),
+                    ) {
+                        Icon(Icons.Rounded.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Allow Microphone")
+                    }
+                }
+            }
+
+            VoiceStatus.UNAVAILABLE, VoiceStatus.ERROR -> {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = errorMessage ?: "Could not recognize speech. Try again.",
+                        color = palette.keyText,
+                        fontFamily = BanglaBodyFontFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 14.sp,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(onClick = onBackToKeys) {
+                            Text("Keyboard", color = palette.keyText)
+                        }
+                        if (status == VoiceStatus.ERROR) {
+                            Button(
+                                onClick = onRetry,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = palette.accentKeyBackground,
+                                    contentColor = palette.onAccentKey,
+                                ),
+                            ) {
+                                Text("Try Again")
+                            }
+                        }
+                    }
+                }
+            }
+
+            VoiceStatus.IDLE, VoiceStatus.LISTENING -> {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(72.dp)
+                            .scale(if (status == VoiceStatus.LISTENING) pulseScale else 1f)
+                            .clip(CircleShape)
+                            .background(palette.accentKeyBackground)
+                            .clickable {
+                                if (status == VoiceStatus.LISTENING) onStop() else onRetry()
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (status == VoiceStatus.LISTENING) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                            contentDescription = "Voice toggle",
+                            tint = palette.onAccentKey,
+                            modifier = Modifier.size(32.dp),
+                        )
+                    }
+                    Text(
+                        text = partialText.ifBlank {
+                            if (status == VoiceStatus.LISTENING) "Speak now… (শুনছি, কথা বলুন)" else "Tap mic to speak"
+                        },
+                        color = palette.keyText,
+                        fontFamily = BanglaBodyFontFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 15.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
     }
 }
 
@@ -780,7 +1254,7 @@ private fun EmojiPickerPanel(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(236.dp)
+            .height(224.dp)
             .padding(horizontal = 6.dp, vertical = 6.dp),
     ) {
         Row(
@@ -800,7 +1274,7 @@ private fun EmojiPickerPanel(
                 ) {
                     Text(
                         text = "ABC",
-                        color = palette.keyText,
+                        color = palette.onModifierKey,
                         fontFamily = DisplayFontFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 13.sp,
@@ -814,7 +1288,7 @@ private fun EmojiPickerPanel(
                         onClick = { selectedCategory = idx },
                         shape = RoundedCornerShape(8.dp),
                         color = if (selectedCategory == idx) {
-                            palette.accentKeyBackground.copy(alpha = 0.25f)
+                            palette.keyBackground
                         } else {
                             Color.Transparent
                         },
@@ -834,7 +1308,7 @@ private fun EmojiPickerPanel(
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.Backspace,
                     contentDescription = stringResource(R.string.cd_backspace),
-                    tint = palette.keyText,
+                    tint = palette.toolbarIconTint,
                     modifier = Modifier.size(19.dp),
                 )
             }
@@ -875,7 +1349,7 @@ private fun ClipboardPanel(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(236.dp)
+            .height(224.dp)
             .padding(horizontal = 8.dp, vertical = 6.dp),
     ) {
         Row(
@@ -902,7 +1376,7 @@ private fun ClipboardPanel(
                 ) {
                     Text(
                         text = "Back",
-                        color = palette.keyText,
+                        color = palette.onModifierKey,
                         fontFamily = DisplayFontFamily,
                         fontSize = 12.sp,
                     )
@@ -921,12 +1395,12 @@ private fun ClipboardPanel(
                     Surface(
                         onClick = { onSnippetTap(systemClipboardText) },
                         shape = RoundedCornerShape(10.dp),
-                        color = palette.accentKeyBackground.copy(alpha = 0.2f),
+                        color = palette.keyBackground,
                         modifier = Modifier
                             .fillMaxWidth()
                             .border(
-                                1.dp,
-                                palette.accentKeyBackground.copy(alpha = 0.5f),
+                                1.5.dp,
+                                palette.accentKeyBackground,
                                 RoundedCornerShape(10.dp),
                             ),
                     ) {
@@ -984,7 +1458,7 @@ private fun TextEditPanel(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(236.dp)
+            .height(224.dp)
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -1012,7 +1486,7 @@ private fun TextEditPanel(
                 ) {
                     Text(
                         text = "ABC",
-                        color = palette.keyText,
+                        color = palette.onModifierKey,
                         fontFamily = DisplayFontFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 12.sp,
@@ -1021,7 +1495,6 @@ private fun TextEditPanel(
             }
         }
 
-        // Top action row: Select All, Copy, Cut, Paste
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1042,7 +1515,6 @@ private fun TextEditPanel(
             }
         }
 
-        // Cursor D-Pad + Backspace
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1118,14 +1590,28 @@ fun MiniKeyboardPreview(
     modifier: Modifier = Modifier,
 ) {
     val palette = preferences.themeId.palette
-    val sampleRows = remember(preferences.defaultMode, preferences.showNumberRow) {
-        KeyboardLayouts.getRows(
-            mode = preferences.defaultMode,
+    val activeLang = remember(preferences.activeLanguageId) {
+        WorldLanguages.findById(preferences.activeLanguageId)
+    }
+    val sampleRows = remember(activeLang, preferences.showNumberRow) {
+        KeyboardLayouts.getRowsForLanguage(
+            language = activeLang,
             shiftState = ShiftState.OFF,
             symbolPage = SymbolPage.NONE,
             showNumberRow = preferences.showNumberRow,
         )
     }
+
+    val previewGlowTransition = rememberInfiniteTransition(label = "mini_preview_glow")
+    val previewGlowPulse by previewGlowTransition.animateFloat(
+        initialValue = 0.55f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "mini_glow_alpha",
+    )
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -1133,85 +1619,137 @@ fun MiniKeyboardPreview(
         color = palette.boardBackground,
         shadowElevation = 4.dp,
     ) {
-        Column(modifier = Modifier.padding(6.dp)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(palette.toolbarBackground, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 8.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf(
-                        KeyboardMode.BANGLA_PHONETIC,
-                        preferences.preferredFixedBangla,
-                        KeyboardMode.ENGLISH,
-                    ).forEach { m ->
-                        val active = m == preferences.defaultMode
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(if (active) palette.accentKeyBackground else Color.Transparent)
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                        ) {
-                            Text(
-                                text = m.shortBadge,
-                                color = if (active) palette.onAccentKey else palette.keyHintText,
-                                fontFamily = BanglaBodyFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 10.sp,
-                            )
-                        }
-                    }
+        Box(modifier = Modifier.fillMaxWidth()) {
+            if (palette.hasTapGlowAnimation) {
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    val pool = palette.glowPalette
+                    val cGreen = pool.getOrElse(0) { Color(0xFF00E676) }
+                    val cYellow = pool.getOrElse(1) { Color(0xFFFFEA00) }
+                    val cRed = pool.getOrElse(3) { Color(0xFFFF1744) }
+                    val cBlue = pool.getOrElse(4) { Color(0xFF2979FF) }
+
+                    val center = Offset(size.width * 0.48f, size.height * 0.62f)
+                    val radius = (size.width * 0.56f * previewGlowPulse).coerceAtLeast(1f)
+
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            0.0f to cGreen.copy(alpha = 0.85f * previewGlowPulse),
+                            0.32f to cYellow.copy(alpha = 0.72f * previewGlowPulse),
+                            0.62f to cRed.copy(alpha = 0.56f * previewGlowPulse),
+                            0.85f to cBlue.copy(alpha = 0.36f * previewGlowPulse),
+                            1.0f to Color.Transparent,
+                            center = center,
+                            radius = radius,
+                        ),
+                        radius = radius,
+                        center = center,
+                    )
                 }
-                Text(
-                    text = "আমি • ভালো",
-                    color = palette.keyText,
-                    fontFamily = BanglaBodyFontFamily,
-                    fontSize = 10.sp,
-                )
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Column(modifier = Modifier.padding(6.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(palette.toolbarBackground, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = activeLang.nativeName,
+                        color = palette.keyText,
+                        fontFamily = BanglaBodyFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.Mic,
+                        contentDescription = null,
+                        tint = palette.toolbarIconTint,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
 
-            val miniKeyHeight = (preferences.heightPreset.keyHeightDp * 0.58f).dp
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                sampleRows.forEach { row ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        row.forEach { spec ->
-                            val bg = when {
-                                spec.isAccent -> palette.accentKeyBackground
-                                spec.isModifier -> palette.modifierKeyBackground
-                                else -> palette.keyBackground
-                            }
-                            val fg = if (spec.isAccent) palette.onAccentKey else palette.keyText
-                            Box(
-                                modifier = Modifier
-                                    .weight(spec.weight)
-                                    .height(miniKeyHeight)
-                                    .clip(RoundedCornerShape(5.dp))
-                                    .background(bg),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                val text = when (spec.action) {
-                                    KeyAction.Backspace -> "⌫"
-                                    KeyAction.Shift -> "⇧"
-                                    KeyAction.Enter -> "↵"
-                                    KeyAction.SwitchLanguage -> "🌐"
-                                    KeyAction.Space -> preferences.defaultMode.shortBadge
-                                    else -> spec.label
+                Spacer(modifier = Modifier.height(6.dp))
+
+                val miniKeyHeight = (preferences.heightPreset.keyHeightDp * 0.58f).dp
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    sampleRows.forEachIndexed { rowIdx, row ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            row.forEachIndexed { colIdx, spec ->
+                                val isMiniBlueKey = palette.hasTapGlowAnimation && rowIdx == 1 && colIdx == 2
+                                val isMiniRedKey = palette.hasTapGlowAnimation && rowIdx == 2 && colIdx == 3
+                                val rawBg = when {
+                                    isMiniBlueKey -> Color(0xFF2979FF)
+                                    isMiniRedKey -> Color(0xFFFF1744)
+                                    spec.isAccent -> palette.accentKeyBackground
+                                    palette.hasTapGlowAnimation && spec.action == KeyAction.Space -> palette.glowPrimary
+                                    spec.isModifier -> palette.modifierKeyBackground
+                                    else -> palette.keyBackground
                                 }
-                                Text(
-                                    text = text,
-                                    color = fg,
-                                    fontFamily = BanglaBodyFontFamily,
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                )
+                                val bg = if (
+                                    palette.hasTapGlowAnimation &&
+                                    !spec.isAccent &&
+                                    spec.action != KeyAction.Space &&
+                                    !isMiniBlueKey &&
+                                    !isMiniRedKey
+                                ) {
+                                    rawBg.copy(alpha = 0.78f)
+                                } else {
+                                    rawBg
+                                }
+                                val fg = when {
+                                    isMiniBlueKey || isMiniRedKey -> Color.White
+                                    spec.isAccent -> palette.onAccentKey
+                                    palette.hasTapGlowAnimation && spec.action == KeyAction.Space -> Color(0xFF042214)
+                                    spec.isModifier -> palette.onModifierKey
+                                    else -> palette.keyText
+                                }
+                                val miniBorder = if (palette.hasTapGlowAnimation) {
+                                    when {
+                                        isMiniBlueKey -> Color(0xFF2979FF)
+                                        isMiniRedKey -> Color(0xFFFF1744)
+                                        else -> palette.keyBorderColor
+                                    }
+                                } else {
+                                    Color.Transparent
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .weight(spec.weight)
+                                        .height(miniKeyHeight)
+                                        .clip(RoundedCornerShape(5.dp))
+                                        .background(bg)
+                                        .then(
+                                            if (palette.hasTapGlowAnimation) {
+                                                Modifier.border(0.7.dp, miniBorder, RoundedCornerShape(5.dp))
+                                            } else {
+                                                Modifier
+                                            }
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    val text = when (spec.action) {
+                                        KeyAction.Backspace -> "⌫"
+                                        KeyAction.Shift -> "⇧"
+                                        KeyAction.Enter -> "↵"
+                                        KeyAction.SwitchLanguage -> "🌐"
+                                        KeyAction.ToggleEmoji -> "☺"
+                                        KeyAction.Space -> activeLang.spaceLabel
+                                        else -> spec.label
+                                    }
+                                    Text(
+                                        text = text,
+                                        color = fg,
+                                        fontFamily = BanglaBodyFontFamily,
+                                        fontSize = 10.sp,
+                                        maxLines = 1,
+                                    )
+                                }
                             }
                         }
                     }

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Numbers
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -64,6 +65,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.KeyboardPreferences
+import com.example.data.WorldLanguages
 import com.example.ui.ImeActivationStatus
 import com.example.ui.ImeStatusHelper
 import com.example.ui.theme.BotanicalSlate
@@ -85,9 +87,11 @@ private enum class TestFieldMode(val label: String) {
 fun SetupAndTestScreen(
     imeStatus: ImeActivationStatus,
     preferences: KeyboardPreferences,
+    hasMicPermission: Boolean,
     testPadText: String,
     onTestPadTextChange: (String) -> Unit,
     onRefreshStatus: () -> Unit,
+    onRequestMicPermission: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -244,6 +248,17 @@ fun SetupAndTestScreen(
                         testTag = "select_keyboard_button",
                         onClick = { ImeStatusHelper.showInputMethodPicker(context) },
                     )
+
+                    ActivationStepRow(
+                        stepNumber = "3",
+                        title = "Voice Typing (ভয়েস টু টেক্সট)",
+                        description = "Allow Microphone access so the keyboard Mic button converts your voice to text.",
+                        isCompleted = hasMicPermission,
+                        buttonLabel = if (hasMicPermission) "Allowed" else "Allow Mic",
+                        buttonIcon = Icons.Rounded.Mic,
+                        testTag = "request_mic_permission_button",
+                        onClick = onRequestMicPermission,
+                    )
                 }
             }
         }
@@ -273,7 +288,7 @@ fun SetupAndTestScreen(
                                 style = MaterialTheme.typography.titleLarge,
                             )
                             Text(
-                                text = "Default mode: ${preferences.defaultMode.title}",
+                                text = "Active language: ${WorldLanguages.findById(preferences.activeLanguageId).nativeName}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
