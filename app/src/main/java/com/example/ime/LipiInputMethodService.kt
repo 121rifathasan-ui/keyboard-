@@ -218,9 +218,31 @@ class LipiInputMethodService :
                 infoHintChip = null,
                 imeAction = imeAction,
                 isNumericField = isNumberField,
+                activeConsonantForBornomala = detectPrecedingBanglaConsonant(
+                    ic = currentInputConnection,
+                    layout = lang.scriptLayout,
+                ),
             )
         }
         refreshClipboardSnippet()
+    }
+
+    override fun onUpdateSelection(
+        oldSelStart: Int,
+        oldSelEnd: Int,
+        newSelStart: Int,
+        newSelEnd: Int,
+        candidatesStart: Int,
+        candidatesEnd: Int,
+    ) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        val layout = uiStateFlow.value.activeLanguage.scriptLayout
+        if (layout == KeyboardScriptLayout.BANGLA_BORNOMALA) {
+            val consonant = detectPrecedingBanglaConsonant(currentInputConnection, layout)
+            if (uiStateFlow.value.activeConsonantForBornomala != consonant) {
+                uiStateFlow.update { it.copy(activeConsonantForBornomala = consonant) }
+            }
+        }
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -397,7 +419,13 @@ class LipiInputMethodService :
         ic.commitText(" ", 1)
         lastSpaceTapMillis = now
         applyAutoCapIfNeeded(ic)
-        uiStateFlow.update { it.copy(suggestions = emptyList(), infoHintChip = null) }
+        uiStateFlow.update {
+            it.copy(
+                suggestions = emptyList(),
+                infoHintChip = null,
+                activeConsonantForBornomala = null,
+            )
+        }
     }
 
     private fun handleSpaceSwipe(stepsOrDirection: Int) {
@@ -439,6 +467,7 @@ class LipiInputMethodService :
         if (!handledByAction) {
             ic.commitText("\n", 1)
             applyAutoCapIfNeeded(ic)
+            uiStateFlow.update { it.copy(activeConsonantForBornomala = null) }
         }
     }
 
@@ -473,6 +502,10 @@ class LipiInputMethodService :
                 phoneticBuffer = "",
                 suggestions = emptyList(),
                 infoHintChip = null,
+                activeConsonantForBornomala = detectPrecedingBanglaConsonant(
+                    ic = currentInputConnection,
+                    layout = lang.scriptLayout,
+                ),
             )
         }
         if (persist) {
@@ -758,12 +791,28 @@ class LipiInputMethodService :
         val layout = uiStateFlow.value.activeLanguage.scriptLayout
         if (layout == KeyboardScriptLayout.BANGLA_PHONETIC) return
         val currentWord = extractCurrentWordBeforeCursor(ic)
+        val consonant = detectPrecedingBanglaConsonant(ic, layout)
         uiStateFlow.update {
             it.copy(
                 suggestions = SuggestionEngine.getSuggestions(currentWord, layout),
                 infoHintChip = null,
+                activeConsonantForBornomala = consonant,
             )
         }
+    }
+
+    private fun detectPrecedingBanglaConsonant(
+        ic: InputConnection?,
+        layout: KeyboardScriptLayout,
+    ): String? {
+        if (layout != KeyboardScriptLayout.BANGLA_BORNOMALA || ic == null) return null
+        val before = ic.getTextBeforeCursor(2, 0)?.toString() ?: return null
+        val last = before.lastOrNull() ?: return null
+        val isBanglaConsonant = (last in '\u0995'..'\u09B9') ||
+            last == 'ড়' ||
+            last == 'ঢ়' ||
+            last == 'য়'
+        return if (isBanglaConsonant) last.toString() else null
     }
 
     private fun extractCurrentWordBeforeCursor(ic: InputConnection): String {

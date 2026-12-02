@@ -27,6 +27,7 @@ enum class KeyboardThemeId(
             suggestionHighlightBg = Color(0xFFFFFFFF),
             popupBg = Color(0xFF00838F),
             popupText = Color(0xFFFFFFFF),
+            dynamicKeyText = Color(0xFF0277BD),
         ),
     ),
     RIDMIK_CLASSIC(
@@ -49,6 +50,7 @@ enum class KeyboardThemeId(
             suggestionHighlightBg = Color(0xFFFFFFFF),
             popupBg = Color(0xFF00897B),
             popupText = Color(0xFFFFFFFF),
+            dynamicKeyText = Color(0xFF1565C0),
         ),
     ),
     RIDMIK_DARK(
@@ -71,6 +73,7 @@ enum class KeyboardThemeId(
             suggestionHighlightBg = Color(0xFF2A323A),
             popupBg = Color(0xFF26A69A),
             popupText = Color(0xFF06201D),
+            dynamicKeyText = Color(0xFF4FC3F7),
         ),
     ),
     DHAKA_TERRACOTTA(
@@ -92,6 +95,7 @@ enum class KeyboardThemeId(
             suggestionChipBg = Color(0xFF32221C),
             suggestionHighlightBg = Color(0xFF473027),
             popupBg = Color(0xFF4F3830),
+            dynamicKeyText = Color(0xFFFFB74D),
         ),
     ),
     NEON_GLOW_DARK(
@@ -118,6 +122,7 @@ enum class KeyboardThemeId(
             hasTapGlowAnimation = true,
             glowPrimary = Color(0xFF00E676),
             glowSecondary = Color(0xFFFF1744),
+            dynamicKeyText = Color(0xFF40C4FF),
             glowPalette = listOf(
                 Color(0xFF00E676), // Parrot Green / Tiya
                 Color(0xFFFFEA00), // Yellow
@@ -152,6 +157,7 @@ data class KeyboardPalette(
     val hasTapGlowAnimation: Boolean = false,
     val glowPrimary: Color = accentKeyBackground,
     val glowSecondary: Color = accentKeyBackground,
+    val dynamicKeyText: Color = accentKeyBackground,
     val glowPalette: List<Color> = emptyList(),
 )
 
@@ -198,9 +204,9 @@ enum class KeyboardHeightPreset(
     val label: String,
     val keyHeightDp: Float,
 ) {
-    COMPACT("Compact", 42f),
-    STANDARD("Standard", 48f),
-    TALL("Tall", 54f),
+    COMPACT("Compact", 50f),
+    STANDARD("Standard", 57f),
+    TALL("Tall", 64f),
 }
 
 data class KeyboardPreferences(

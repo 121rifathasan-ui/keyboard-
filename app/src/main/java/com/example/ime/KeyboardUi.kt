@@ -168,6 +168,7 @@ data class KeyboardUiState(
     val voiceStatus: VoiceStatus = VoiceStatus.IDLE,
     val voicePartialText: String = "",
     val voiceErrorMessage: String? = null,
+    val activeConsonantForBornomala: String? = null,
 )
 
 private data class PressedPreview(
@@ -324,6 +325,7 @@ fun LipiKeyboardRoot(
                             uiState.symbolPage,
                             preferences.showNumberRow,
                             uiState.isNumericField,
+                            uiState.activeConsonantForBornomala,
                         ) {
                             KeyboardLayouts.getRowsForLanguage(
                                 language = uiState.activeLanguage,
@@ -331,29 +333,32 @@ fun LipiKeyboardRoot(
                                 symbolPage = uiState.symbolPage,
                                 showNumberRow = preferences.showNumberRow,
                                 isNumericField = uiState.isNumericField,
+                                precedingConsonant = uiState.activeConsonantForBornomala,
                             )
                         }
 
                         val keyHeight = preferences.heightPreset.keyHeightDp.dp
                         val actualRowHeight = when {
-                            uiState.isNumericField -> (keyHeight + 6.dp)
-                            rows.size >= 5 -> (keyHeight - 3.dp)
+                            uiState.isNumericField -> (keyHeight + 2.dp)
+                            rows.size >= 6 -> (keyHeight - 14.dp).coerceAtLeast(38.dp)
+                            rows.size >= 5 -> (keyHeight - 8.dp)
                             else -> (keyHeight + 2.dp)
                         }
+                        val isDenseGrid = rows.size >= 6
 
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 4.dp, vertical = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                                .padding(horizontal = 3.dp, vertical = if (isDenseGrid) 4.dp else 5.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (isDenseGrid) 4.dp else 6.dp),
                         ) {
                             rows.forEach { rowKeys ->
-                                val horizontalPad = if (rowKeys.size == 9) 14.dp else 0.dp
+                                val horizontalPad = if (rowKeys.size == 9) 17.dp else 0.dp
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = horizontalPad),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     rowKeys.forEach { spec ->
@@ -363,6 +368,7 @@ fun LipiKeyboardRoot(
                                             shiftState = uiState.shiftState,
                                             imeAction = uiState.imeAction,
                                             spaceSwipeAction = preferences.spaceSwipeAction,
+                                            isDenseGrid = isDenseGrid,
                                             modifier = Modifier
                                                 .weight(spec.weight)
                                                 .height(actualRowHeight),
@@ -508,12 +514,11 @@ fun LipiKeyboardRoot(
                 shadowElevation = 6.dp,
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Text(
+                    KeyCharacterLabel(
                         text = preview.label,
                         color = palette.popupText,
-                        fontFamily = BanglaBodyFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 24.sp,
+                        fontSize = 25.sp,
                     )
                 }
             }
@@ -744,6 +749,7 @@ private fun KeyboardKeyItem(
     shiftState: ShiftState,
     imeAction: Int,
     spaceSwipeAction: SpaceSwipeAction,
+    isDenseGrid: Boolean = false,
     modifier: Modifier = Modifier,
     onPreviewChange: (String?, Offset?) -> Unit,
     onPressPulse: (Offset, Color) -> Unit,
@@ -831,6 +837,7 @@ private fun KeyboardKeyItem(
         spec.isAccent -> palette.onAccentKey
         spec.action == KeyAction.Shift && shiftState != ShiftState.OFF -> palette.accentKeyBackground
         spec.isModifier -> palette.onModifierKey
+        spec.isDynamicHighlighted -> palette.dynamicKeyText
         else -> palette.keyText
     }
 
@@ -1039,15 +1046,14 @@ private fun KeyboardKeyItem(
             else -> {
                 Box(modifier = Modifier.fillMaxSize()) {
                     if (!spec.secondaryLabel.isNullOrEmpty()) {
-                        Text(
+                        KeyCharacterLabel(
                             text = spec.secondaryLabel,
                             color = if (spec.isModifier) textColor.copy(alpha = 0.85f) else palette.keyHintText,
-                            fontFamily = BanglaBodyFontFamily,
-                            fontSize = if (spec.isCompactText) 9.sp else 11.sp,
+                            fontSize = if (spec.isCompactText) 10.sp else 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(top = 1.dp, end = 3.dp),
+                                .padding(top = 2.dp, end = 3.5.dp),
                         )
                     }
                     if (spec.isModifier && (spec.output == "," || spec.output == "." || spec.output == "।")) {
@@ -1061,17 +1067,25 @@ private fun KeyboardKeyItem(
                                 .padding(end = 3.dp, bottom = 1.dp),
                         )
                     }
-                    Text(
+                    KeyCharacterLabel(
                         text = spec.label,
                         color = textColor,
-                        fontFamily = BanglaBodyFontFamily,
                         fontWeight = if (spec.isModifier) FontWeight.Bold else FontWeight.Medium,
                         fontSize = when {
                             spec.isModifier -> 15.sp
-                            spec.isCompactText -> 17.sp
-                            else -> 21.sp
+                            isDenseGrid -> 19.sp
+                            spec.isCompactText -> 20.sp
+                            else -> 22.sp
                         },
-                        modifier = Modifier.align(Alignment.Center),
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .then(
+                                if (!spec.secondaryLabel.isNullOrEmpty() && !spec.isModifier) {
+                                    Modifier.padding(top = 5.dp)
+                                } else {
+                                    Modifier
+                                }
+                            ),
                     )
                 }
             }
@@ -1673,7 +1687,10 @@ fun MiniKeyboardPreview(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                val miniKeyHeight = (preferences.heightPreset.keyHeightDp * 0.58f).dp
+                val miniKeyHeight = (
+                    preferences.heightPreset.keyHeightDp *
+                        if (sampleRows.size >= 6) 0.36f else 0.50f
+                    ).dp
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     sampleRows.forEachIndexed { rowIdx, row ->
                         Row(
@@ -1742,10 +1759,10 @@ fun MiniKeyboardPreview(
                                         KeyAction.Space -> activeLang.spaceLabel
                                         else -> spec.label
                                     }
-                                    Text(
+                                    KeyCharacterLabel(
                                         text = text,
                                         color = fg,
-                                        fontFamily = BanglaBodyFontFamily,
+                                        fontWeight = FontWeight.Medium,
                                         fontSize = 10.sp,
                                         maxLines = 1,
                                     )

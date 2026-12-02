@@ -81,13 +81,16 @@ class BanglaPhoneticEngineTest {
     @Test
     fun layoutsExposeAllRowsAcrossCuratedWorldLanguagesAndNumericPad() {
         WorldLanguages.curatedLanguages.forEach { lang ->
+            val expectedWithNumbers = if (lang.scriptLayout == KeyboardScriptLayout.BANGLA_BORNOMALA) 6 else 5
+            val expectedCompact = if (lang.scriptLayout == KeyboardScriptLayout.BANGLA_BORNOMALA) 6 else 4
+
             val rowsWithNumbers = KeyboardLayouts.getRowsForLanguage(
                 language = lang,
                 shiftState = ShiftState.OFF,
                 symbolPage = SymbolPage.NONE,
                 showNumberRow = true,
             )
-            assertEquals(5, rowsWithNumbers.size)
+            assertEquals(expectedWithNumbers, rowsWithNumbers.size)
             assertTrue(rowsWithNumbers.all { it.isNotEmpty() })
 
             val compactRows = KeyboardLayouts.getRowsForLanguage(
@@ -96,7 +99,7 @@ class BanglaPhoneticEngineTest {
                 symbolPage = SymbolPage.NONE,
                 showNumberRow = false,
             )
-            assertEquals(4, compactRows.size)
+            assertEquals(expectedCompact, compactRows.size)
             assertEquals(7, compactRows.last().size)
         }
 
@@ -110,4 +113,75 @@ class BanglaPhoneticEngineTest {
         )
         assertEquals(4, numericRows.size)
     }
+
+    @Test
+    fun ridmikProbhatLayoutMatchesExactKeyOrder() {
+        val probhat = WorldLanguages.findById("bn_probhat")
+        val rows = KeyboardLayouts.getRowsForLanguage(
+            language = probhat,
+            shiftState = ShiftState.OFF,
+            symbolPage = SymbolPage.NONE,
+            showNumberRow = false,
+        )
+        assertEquals(
+            listOf("দ", "ূ", "ী", "র", "ট", "এ", "ু", "ি", "ও", "প", "ে", "ো"),
+            rows[0].map { it.label },
+        )
+        assertEquals(
+            listOf("ধ", "ঊ", "ঈ", "ড়", "ঠ", "ঐ", "উ", "ই", "ঔ", "ফ", "ৈ", "ৌ"),
+            rows[0].map { it.secondaryLabel },
+        )
+        assertEquals(
+            listOf("া", "স", "ড", "ত", "গ", "হ", "জ", "ক", "ল"),
+            rows[1].map { it.label },
+        )
+        assertEquals(
+            listOf("অ", "ষ", "ঢ", "থ", "ঘ", "ঃ", "ঝ", "খ", "ং"),
+            rows[1].map { it.secondaryLabel },
+        )
+    }
+
+    @Test
+    fun bornomalaLayoutTransformsTopRowAndRiKeyForPrecedingConsonant() {
+        val bornomala = WorldLanguages.findById("bn_bornomala")
+
+        val standaloneRows = KeyboardLayouts.getRowsForLanguage(
+            language = bornomala,
+            shiftState = ShiftState.OFF,
+            symbolPage = SymbolPage.NONE,
+            showNumberRow = true,
+            precedingConsonant = null,
+        )
+        assertEquals(6, standaloneRows.size)
+        assertEquals(
+            listOf("অ", "আ", "ই", "ঈ", "উ", "ঊ", "এ", "ঐ", "ও", "ঔ"),
+            standaloneRows[0].map { it.label },
+        )
+        assertEquals("ঋ", standaloneRows[4][7].label)
+
+        val consonantRows = KeyboardLayouts.getRowsForLanguage(
+            language = bornomala,
+            shiftState = ShiftState.OFF,
+            symbolPage = SymbolPage.NONE,
+            showNumberRow = false,
+            precedingConsonant = "দ",
+        )
+        assertEquals(6, consonantRows.size)
+        assertEquals(
+            listOf("দ", "দা", "দি", "দী", "দু", "দূ", "দে", "দৈ", "দো", "দৌ"),
+            consonantRows[0].map { it.label },
+        )
+        assertEquals(
+            listOf("দ", "া", "ি", "ী", "ু", "ূ", "ে", "ৈ", "ো", "ৌ"),
+            consonantRows[0].map { it.output },
+        )
+        assertTrue(consonantRows[0].all { it.isDynamicHighlighted })
+        assertEquals("দৃ", consonantRows[4][7].label)
+        assertEquals("ৃ", consonantRows[4][7].output)
+
+        val suggestions = SuggestionEngine.getSuggestions("একদ", KeyboardScriptLayout.BANGLA_BORNOMALA)
+        assertTrue(suggestions.contains("একদম"))
+        assertTrue(suggestions.contains("একদিন"))
+    }
 }
+

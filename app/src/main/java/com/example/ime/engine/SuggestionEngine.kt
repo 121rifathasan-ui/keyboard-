@@ -97,7 +97,7 @@ object SuggestionEngine {
         "আমি", "আমার", "আমাদের", "তুমি", "তোমার", "আপনি", "আপনার", "সে", "তার", "তারা",
         "বাংলা", "বাংলাদেশ", "বাঙালি", "ভালো", "ভালোবাসি", "কেমন", "আছেন", "আছো", "আছি",
         "আচ্ছা", "ধন্যবাদ", "স্বাগতম", "আসসালামু", "আলাইকুম", "শুভ", "সকাল", "বিকাল", "সন্ধ্যা",
-        "রাত্রি", "এখন", "কথা", "কোথায়", "কেন", "কবে", "কত", "কি", "কী", "কাজ", "করছি",
+        "রাত্রি", "এখন", "একদম", "একদিন", "একদা", "একটু", "কথা", "কোথায়", "কেন", "কবে", "কত", "কি", "কী", "কাজ", "করছি",
         "করব", "করেছি", "হবে", "হয়েছে", "খুব", "অনেক", "সুন্দর", "বন্ধু", "মানুষ", "দেশ",
         "বাড়ি", "ঘর", "খাবার", "পানি", "সময়", "জীবন", "বৃষ্টি", "ছবি", "পরীক্ষা", "সবাই",
         "সব", "কিছু", "হ্যাঁ", "না", "ভাই", "আপু", "বাবা", "আজকে", "আগামীকাল", "প্রথম",
@@ -160,7 +160,9 @@ object SuggestionEngine {
         if (currentWord.isBlank()) return emptyList()
         return when (scriptLayout) {
             KeyboardScriptLayout.BANGLA_PHONETIC -> getPhoneticPrimaryAndSuggestions(currentWord).second
-            KeyboardScriptLayout.BANGLA_PROBHAT, KeyboardScriptLayout.BANGLA_JATIYA -> {
+            KeyboardScriptLayout.BANGLA_PROBHAT,
+            KeyboardScriptLayout.BANGLA_JATIYA,
+            KeyboardScriptLayout.BANGLA_BORNOMALA -> {
                 val matches = banglaDictionary
                     .filter { it.startsWith(currentWord) && it != currentWord }
                     .take(4)

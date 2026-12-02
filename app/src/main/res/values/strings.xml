@@ -5,6 +5,7 @@
     <string name="subtype_bangla_phonetic">বাংলা (ফনেটিক)</string>
     <string name="subtype_bangla_probhat">বাংলা (প্রভাত)</string>
     <string name="subtype_bangla_jatiya">বাংলা (জাতীয়)</string>
+    <string name="subtype_bangla_bornomala">বাংলা (বর্ণমালা)</string>
 
     <string name="nav_home">Setup &amp; Test</string>
     <string name="nav_languages">Languages</string>

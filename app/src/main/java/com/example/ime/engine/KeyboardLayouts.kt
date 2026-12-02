@@ -24,6 +24,7 @@ data class KeySpec(
     val isModifier: Boolean = false,
     val isAccent: Boolean = false,
     val isCompactText: Boolean = false,
+    val isDynamicHighlighted: Boolean = false,
     val action: KeyAction = KeyAction.Text(output),
 )
 
@@ -69,13 +70,15 @@ object KeyboardLayouts {
         symbolPage: SymbolPage,
         showNumberRow: Boolean,
         isNumericField: Boolean = false,
+        precedingConsonant: String? = null,
     ): List<List<KeySpec>> {
         if (isNumericField && symbolPage == SymbolPage.NONE) {
             return numericPadRows
         }
         val isBangla = language.scriptLayout == KeyboardScriptLayout.BANGLA_PROBHAT ||
             language.scriptLayout == KeyboardScriptLayout.BANGLA_PHONETIC ||
-            language.scriptLayout == KeyboardScriptLayout.BANGLA_JATIYA
+            language.scriptLayout == KeyboardScriptLayout.BANGLA_JATIYA ||
+            language.scriptLayout == KeyboardScriptLayout.BANGLA_BORNOMALA
 
         if (symbolPage == SymbolPage.PRIMARY) {
             return symbolPrimaryRows(language.spaceLabel, language.periodChar, isBangla)
@@ -84,7 +87,7 @@ object KeyboardLayouts {
             return symbolSecondaryRows(language.spaceLabel, isBangla)
         }
 
-        val numRow = if (showNumberRow) {
+        val numRow = if (showNumberRow && language.scriptLayout != KeyboardScriptLayout.BANGLA_BORNOMALA) {
             if (isBangla) banglaNumberRow else englishNumberRow
         } else {
             null
@@ -97,6 +100,7 @@ object KeyboardLayouts {
             KeyboardScriptLayout.BANGLA_PHONETIC -> phoneticRows(shifted, language.spaceLabel)
             KeyboardScriptLayout.BANGLA_PROBHAT -> probhatRows(shifted, language.spaceLabel)
             KeyboardScriptLayout.BANGLA_JATIYA -> jatiyaRows(shifted, language.spaceLabel)
+            KeyboardScriptLayout.BANGLA_BORNOMALA -> bornomalaRows(precedingConsonant, language.spaceLabel)
             KeyboardScriptLayout.ARABIC -> arabicRows(shifted, language.spaceLabel)
             KeyboardScriptLayout.PERSIAN -> persianRows(shifted, language.spaceLabel)
             KeyboardScriptLayout.URDU -> urduRows(shifted, language.spaceLabel)
@@ -215,16 +219,16 @@ object KeyboardLayouts {
                 KeySpec("র", secondaryLabel = "ড়", isCompactText = true),
                 KeySpec("ট", secondaryLabel = "ঠ", isCompactText = true),
                 KeySpec("এ", secondaryLabel = "ঐ", isCompactText = true),
-                KeySpec("উ", secondaryLabel = "ু", isCompactText = true),
-                KeySpec("ই", secondaryLabel = "ি", isCompactText = true),
+                KeySpec("ু", secondaryLabel = "উ", isCompactText = true),
+                KeySpec("ি", secondaryLabel = "ই", isCompactText = true),
                 KeySpec("ও", secondaryLabel = "ঔ", isCompactText = true),
                 KeySpec("প", secondaryLabel = "ফ", isCompactText = true),
                 KeySpec("ে", secondaryLabel = "ৈ", isCompactText = true),
                 KeySpec("ো", secondaryLabel = "ৌ", isCompactText = true),
             )
             val r2 = listOf(
-                KeySpec("া", secondaryLabel = "আ"),
-                KeySpec("স", secondaryLabel = "শ"),
+                KeySpec("া", secondaryLabel = "অ"),
+                KeySpec("স", secondaryLabel = "ষ"),
                 KeySpec("ড", secondaryLabel = "ঢ"),
                 KeySpec("ত", secondaryLabel = "থ"),
                 KeySpec("গ", secondaryLabel = "ঘ"),
@@ -234,17 +238,17 @@ object KeyboardLayouts {
                 KeySpec("ল", secondaryLabel = "ং"),
             )
             val r3 = listOf(
-                KeySpec(label = "SHIFT", weight = 1.35f, isModifier = true, action = KeyAction.Shift),
-                KeySpec("য়", secondaryLabel = "য", isCompactText = true),
-                KeySpec("শ", secondaryLabel = "ষ", isCompactText = true),
+                KeySpec(label = "SHIFT", weight = 1.42f, isModifier = true, action = KeyAction.Shift),
+                KeySpec("য়", secondaryLabel = "্য", isCompactText = true),
+                KeySpec("শ", secondaryLabel = "ঢ়", isCompactText = true),
                 KeySpec("চ", secondaryLabel = "ছ", isCompactText = true),
                 KeySpec("আ", secondaryLabel = "ঋ", isCompactText = true),
                 KeySpec("ব", secondaryLabel = "ভ", isCompactText = true),
                 KeySpec("ন", secondaryLabel = "ণ", isCompactText = true),
                 KeySpec("ম", secondaryLabel = "ঙ", isCompactText = true),
-                KeySpec("ৎ", secondaryLabel = "ঢ়", isCompactText = true),
+                KeySpec("ৃ", secondaryLabel = "ৎ", isCompactText = true),
                 KeySpec("্", secondaryLabel = "ঁ", isCompactText = true),
-                KeySpec(label = "DEL", weight = 1.35f, isModifier = true, action = KeyAction.Backspace),
+                KeySpec(label = "DEL", weight = 1.42f, isModifier = true, action = KeyAction.Backspace),
             )
             val r4 = bottomRow(
                 symbolLabel = "?১২৩",
@@ -262,8 +266,8 @@ object KeyboardLayouts {
                 KeySpec("ড়", secondaryLabel = "র", isCompactText = true),
                 KeySpec("ঠ", secondaryLabel = "ট", isCompactText = true),
                 KeySpec("ঐ", secondaryLabel = "এ", isCompactText = true),
-                KeySpec("ু", secondaryLabel = "উ", isCompactText = true),
-                KeySpec("ি", secondaryLabel = "ই", isCompactText = true),
+                KeySpec("উ", secondaryLabel = "ু", isCompactText = true),
+                KeySpec("ই", secondaryLabel = "ি", isCompactText = true),
                 KeySpec("ঔ", secondaryLabel = "ও", isCompactText = true),
                 KeySpec("ফ", secondaryLabel = "প", isCompactText = true),
                 KeySpec("ৈ", secondaryLabel = "ে", isCompactText = true),
@@ -281,17 +285,17 @@ object KeyboardLayouts {
                 KeySpec("ং", secondaryLabel = "ল"),
             )
             val r3 = listOf(
-                KeySpec(label = "SHIFT", weight = 1.35f, isModifier = true, action = KeyAction.Shift),
+                KeySpec(label = "SHIFT", weight = 1.42f, isModifier = true, action = KeyAction.Shift),
                 KeySpec("য", secondaryLabel = "য়", isCompactText = true),
                 KeySpec("ঢ়", secondaryLabel = "শ", isCompactText = true),
                 KeySpec("ছ", secondaryLabel = "চ", isCompactText = true),
-                KeySpec("ঋ", secondaryLabel = "ৃ", isCompactText = true),
+                KeySpec("ঋ", secondaryLabel = "আ", isCompactText = true),
                 KeySpec("ভ", secondaryLabel = "ব", isCompactText = true),
                 KeySpec("ণ", secondaryLabel = "ন", isCompactText = true),
                 KeySpec("ঙ", secondaryLabel = "ম", isCompactText = true),
-                KeySpec("ঞ", secondaryLabel = "ৎ", isCompactText = true),
+                KeySpec("ৎ", secondaryLabel = "ৃ", isCompactText = true),
                 KeySpec("ঁ", secondaryLabel = "্", isCompactText = true),
-                KeySpec(label = "DEL", weight = 1.35f, isModifier = true, action = KeyAction.Backspace),
+                KeySpec(label = "DEL", weight = 1.42f, isModifier = true, action = KeyAction.Backspace),
             )
             val r4 = bottomRow(
                 symbolLabel = "?১২৩",
@@ -356,6 +360,80 @@ object KeyboardLayouts {
             val r4 = bottomRow("?১২৩", ",", "।", ".", spaceLabel)
             listOf(r1, r2, r3, r4)
         }
+    }
+
+    /**
+     * 6-row Bangla Bornomala (বাংলা বর্ণমালা) layout matching standard alphabet keyboards:
+     * Row 1 dynamically transforms into consonant + kar (e.g., দ দা দি দী দু দূ দে দৈ দো দৌ)
+     * whenever a Bengali consonant is directly before the cursor.
+     */
+    private fun bornomalaRows(precedingConsonant: String?, spaceLabel: String): List<List<KeySpec>> {
+        val c = precedingConsonant?.takeIf { it.isNotEmpty() }
+        val r1 = if (c != null) {
+            listOf(
+                KeySpec(label = c, output = c, secondaryLabel = "অ", secondaryOutput = "অ", isDynamicHighlighted = true),
+                KeySpec(label = "${c}া", output = "া", secondaryLabel = "আ", secondaryOutput = "আ", isDynamicHighlighted = true),
+                KeySpec(label = "${c}ি", output = "ি", secondaryLabel = "ই", secondaryOutput = "ই", isDynamicHighlighted = true),
+                KeySpec(label = "${c}ী", output = "ী", secondaryLabel = "ঈ", secondaryOutput = "ঈ", isDynamicHighlighted = true),
+                KeySpec(label = "${c}ু", output = "ু", secondaryLabel = "উ", secondaryOutput = "উ", isDynamicHighlighted = true),
+                KeySpec(label = "${c}ূ", output = "ূ", secondaryLabel = "ঊ", secondaryOutput = "ঊ", isDynamicHighlighted = true),
+                KeySpec(label = "${c}ে", output = "ে", secondaryLabel = "এ", secondaryOutput = "এ", isDynamicHighlighted = true),
+                KeySpec(label = "${c}ৈ", output = "ৈ", secondaryLabel = "ঐ", secondaryOutput = "ঐ", isDynamicHighlighted = true),
+                KeySpec(label = "${c}ো", output = "ো", secondaryLabel = "ও", secondaryOutput = "ও", isDynamicHighlighted = true),
+                KeySpec(label = "${c}ৌ", output = "ৌ", secondaryLabel = "ঔ", secondaryOutput = "ঔ", isDynamicHighlighted = true),
+            )
+        } else {
+            listOf(
+                KeySpec("অ", isDynamicHighlighted = true),
+                KeySpec("আ", secondaryLabel = "া", secondaryOutput = "া", isDynamicHighlighted = true),
+                KeySpec("ই", secondaryLabel = "ি", secondaryOutput = "ি", isDynamicHighlighted = true),
+                KeySpec("ঈ", secondaryLabel = "ী", secondaryOutput = "ী", isDynamicHighlighted = true),
+                KeySpec("উ", secondaryLabel = "ু", secondaryOutput = "ু", isDynamicHighlighted = true),
+                KeySpec("ঊ", secondaryLabel = "ূ", secondaryOutput = "ূ", isDynamicHighlighted = true),
+                KeySpec("এ", secondaryLabel = "ে", secondaryOutput = "ে", isDynamicHighlighted = true),
+                KeySpec("ঐ", secondaryLabel = "ৈ", secondaryOutput = "ৈ", isDynamicHighlighted = true),
+                KeySpec("ও", secondaryLabel = "ো", secondaryOutput = "ো", isDynamicHighlighted = true),
+                KeySpec("ঔ", secondaryLabel = "ৌ", secondaryOutput = "ৌ", isDynamicHighlighted = true),
+            )
+        }
+
+        val r2 = listOf(
+            KeySpec("ক"), KeySpec("খ"), KeySpec("গ"), KeySpec("ঘ"), KeySpec("ঙ"),
+            KeySpec("চ"), KeySpec("ছ"), KeySpec("জ"), KeySpec("ঝ"), KeySpec("ঞ"),
+        )
+        val r3 = listOf(
+            KeySpec("ট"), KeySpec("ঠ"), KeySpec("ড"), KeySpec("ঢ"), KeySpec("ণ"),
+            KeySpec("ত"), KeySpec("থ"), KeySpec("দ"), KeySpec("ধ"), KeySpec("ন"),
+        )
+        val r4 = listOf(
+            KeySpec("প"), KeySpec("ফ"), KeySpec("ব"), KeySpec("ভ"), KeySpec("ম"),
+            KeySpec("য"), KeySpec("র"), KeySpec("ল"), KeySpec("শ"), KeySpec("ষ"),
+        )
+        val riKey = if (c != null) {
+            KeySpec(label = "${c}ৃ", output = "ৃ", secondaryLabel = "ঋ", secondaryOutput = "ঋ", isDynamicHighlighted = true)
+        } else {
+            KeySpec(label = "ঋ", output = "ঋ", secondaryLabel = "ৃ", secondaryOutput = "ৃ", isDynamicHighlighted = true)
+        }
+        val r5 = listOf(
+            KeySpec("স"),
+            KeySpec("হ"),
+            KeySpec("ড়"),
+            KeySpec("ঢ়"),
+            KeySpec("য়"),
+            KeySpec("ৎ", secondaryLabel = "ঃ", secondaryOutput = "ঃ"),
+            KeySpec(label = "্য", output = "\u09CD\u09AF", secondaryLabel = "ং", secondaryOutput = "ং"),
+            riKey,
+            KeySpec(label = "্", output = "্", secondaryLabel = "ঁ", secondaryOutput = "ঁ"),
+            KeySpec(label = "DEL", isModifier = true, action = KeyAction.Backspace),
+        )
+        val r6 = bottomRow(
+            symbolLabel = "?১২৩",
+            commaChar = ",",
+            periodChar = "।",
+            periodAlt = ".",
+            spaceLabel = spaceLabel,
+        )
+        return listOf(r1, r2, r3, r4, r5, r6)
     }
 
     private fun arabicRows(shifted: Boolean, spaceLabel: String): List<List<KeySpec>> {
@@ -580,12 +658,12 @@ object KeyboardLayouts {
         spaceLabel: String,
     ): List<KeySpec> = listOf(
         KeySpec(label = symbolLabel, weight = 1.25f, isModifier = true, action = KeyAction.ToggleSymbols),
-        KeySpec(label = "GLOBE", weight = 0.95f, isModifier = true, action = KeyAction.SwitchLanguage),
-        KeySpec(label = commaChar, output = commaChar, weight = 0.8f, isModifier = true),
-        KeySpec(label = spaceLabel, weight = 3.15f, action = KeyAction.Space),
-        KeySpec(label = periodChar, output = periodChar, secondaryLabel = periodAlt, weight = 0.8f, isModifier = true),
-        KeySpec(label = "EMOJI", weight = 0.95f, isModifier = true, action = KeyAction.ToggleEmoji),
-        KeySpec(label = "ENTER", weight = 1.35f, isModifier = true, isAccent = true, action = KeyAction.Enter),
+        KeySpec(label = "GLOBE", weight = 0.90f, isModifier = true, action = KeyAction.SwitchLanguage),
+        KeySpec(label = commaChar, output = commaChar, weight = 0.85f, isModifier = true),
+        KeySpec(label = spaceLabel, weight = 2.95f, action = KeyAction.Space),
+        KeySpec(label = periodChar, output = periodChar, secondaryLabel = periodAlt, weight = 0.85f, isModifier = true),
+        KeySpec(label = "EMOJI", weight = 0.90f, isModifier = true, action = KeyAction.ToggleEmoji),
+        KeySpec(label = "ENTER", weight = 1.40f, isModifier = true, isAccent = true, action = KeyAction.Enter),
     )
 
     val emojiCategories: List<Pair<String, List<String>>> = listOf(
