@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,12 +12,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.automirrored.rounded.KeyboardReturn
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -32,14 +37,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.KeyboardHeightPreset
 import com.example.data.KeyboardPreferences
 import com.example.data.KeyboardThemeId
 import com.example.data.SpaceSwipeAction
 import com.example.ime.MiniKeyboardPreview
 import com.example.ui.LipiViewModel
+import com.example.ui.theme.DisplayFontFamily
 
 @Composable
 fun CustomizeScreen(
@@ -47,10 +61,12 @@ fun CustomizeScreen(
     viewModel: LipiViewModel,
     modifier: Modifier = Modifier,
 ) {
+    val themeRows = KeyboardThemeId.entries.chunked(2)
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -62,42 +78,29 @@ fun CustomizeScreen(
             }
         }
 
-        // Theme Picker
         item {
-            Card(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = CardDefaults.outlinedCardBorder(),
+            Text(
+                text = "কালার ও প্রিমিয়াম থিম (${KeyboardThemeId.entries.size})",
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+
+        items(themeRows) { rowThemes ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        text = "Keyboard Theme",
-                        style = MaterialTheme.typography.titleLarge,
+                rowThemes.forEach { theme ->
+                    ThemeOptionCard(
+                        theme = theme,
+                        selected = preferences.themeId == theme,
+                        onClick = { viewModel.setTheme(theme) },
+                        modifier = Modifier.weight(1f),
                     )
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        KeyboardThemeId.entries.chunked(2).forEach { rowThemes ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                rowThemes.forEach { theme ->
-                                    val selected = preferences.themeId == theme
-                                    ThemeOptionCard(
-                                        theme = theme,
-                                        selected = selected,
-                                        onClick = { viewModel.setTheme(theme) },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                                if (rowThemes.size == 1) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
-                            }
-                        }
-                    }
+                }
+                if (rowThemes.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -108,6 +111,7 @@ fun CustomizeScreen(
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = CardDefaults.outlinedCardBorder(),
+                modifier = Modifier.padding(top = 4.dp),
             ) {
                 Column(
                     modifier = Modifier.padding(18.dp),
@@ -232,86 +236,238 @@ private fun ThemeOptionCard(
 ) {
     val palette = theme.palette
     val borderColor = if (selected) {
-        MaterialTheme.colorScheme.secondary
+        Color(0xFF4CAF50)
     } else {
-        MaterialTheme.colorScheme.outlineVariant
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
     }
 
-    Surface(
+    Column(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .border(if (selected) 2.dp else 1.dp, borderColor, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .testTag("theme_card_${theme.name}"),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(106.dp)
+                .border(
+                    width = if (selected) 2.5.dp else 1.dp,
+                    color = borderColor,
+                    shape = RoundedCornerShape(12.dp),
+                ),
+            shape = RoundedCornerShape(12.dp),
+            color = palette.boardBackground,
+            shadowElevation = if (selected) 4.dp else 1.dp,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clip(CircleShape)
-                            .background(palette.boardBackground)
-                            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
-                    )
-                    if (palette.hasTapGlowAnimation && palette.glowPalette.isNotEmpty()) {
-                        palette.glowPalette.take(4).forEach { glowColor ->
-                            Box(
-                                modifier = Modifier
-                                    .size(14.dp)
-                                    .clip(CircleShape)
-                                    .background(glowColor),
-                            )
-                        }
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(18.dp)
-                                .clip(CircleShape)
-                                .background(palette.keyBackground)
-                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(18.dp)
-                                .clip(CircleShape)
-                                .background(palette.accentKeyBackground),
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (palette.hasTapGlowAnimation && palette.glowPalette.isNotEmpty()) {
+                    Canvas(modifier = Modifier.matchParentSize()) {
+                        val c0 = palette.glowPalette.getOrElse(0) { Color(0xFF00E676) }
+                        val c1 = palette.glowPalette.getOrElse(1) { Color(0xFFFFEA00) }
+                        val c3 = palette.glowPalette.getOrElse(3) { Color(0xFFFF1744) }
+                        val c4 = palette.glowPalette.getOrElse(4) { Color(0xFF2979FF) }
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                0.0f to c0.copy(alpha = 0.72f),
+                                0.35f to c1.copy(alpha = 0.55f),
+                                0.65f to c3.copy(alpha = 0.44f),
+                                0.90f to c4.copy(alpha = 0.28f),
+                                1.0f to Color.Transparent,
+                                center = Offset(size.width * 0.45f, size.height * 0.52f),
+                                radius = size.width * 0.65f,
+                            ),
                         )
                     }
                 }
+
+                // Tilted miniature keyboard key grid matching Ridmik theme gallery cards
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            rotationZ = -21f
+                            scaleX = 1.24f
+                            scaleY = 1.24f
+                            translationX = -10f
+                            translationY = 4f
+                        },
+                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                ) {
+                    val keyShape = RoundedCornerShape(4.dp)
+                    val borderMod = if (palette.keyBorderColor != Color.Transparent) {
+                        Modifier.border(0.6.dp, palette.keyBorderColor, keyShape)
+                    } else {
+                        Modifier
+                    }
+
+                    // Row 1: y u i o + Backspace
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        listOf("y", "u", "i", "o").forEach { ch ->
+                            ThemePreviewKey(
+                                text = ch,
+                                bg = palette.keyBackground,
+                                fg = palette.keyText,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(23.dp)
+                                    .then(borderMod),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1.45f)
+                                .height(23.dp)
+                                .clip(keyShape)
+                                .background(palette.accentKeyBackground),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Backspace,
+                                contentDescription = null,
+                                tint = palette.onAccentKey,
+                                modifier = Modifier.size(12.dp),
+                            )
+                        }
+                    }
+
+                    // Row 2: g h j k + Enter (part 1)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        listOf("g", "h", "j", "k").forEach { ch ->
+                            ThemePreviewKey(
+                                text = ch,
+                                bg = palette.keyBackground,
+                                fg = palette.keyText,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(23.dp)
+                                    .then(borderMod),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1.45f)
+                                .height(23.dp)
+                                .clip(keyShape)
+                                .background(palette.accentKeyBackground),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardReturn,
+                                contentDescription = null,
+                                tint = palette.onAccentKey,
+                                modifier = Modifier.size(13.dp),
+                            )
+                        }
+                    }
+
+                    // Row 3: c v b n m .
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        listOf("c", "v", "b", "n", "m").forEach { ch ->
+                            ThemePreviewKey(
+                                text = ch,
+                                bg = palette.keyBackground,
+                                fg = palette.keyText,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(23.dp)
+                                    .then(borderMod),
+                            )
+                        }
+                        ThemePreviewKey(
+                            text = ".",
+                            bg = palette.modifierKeyBackground,
+                            fg = palette.onModifierKey,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(23.dp),
+                        )
+                    }
+
+                    // Row 4: Spacebar bar
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(20.dp)
+                                .clip(keyShape)
+                                .background(palette.keyBackground)
+                                .then(borderMod),
+                        )
+                    }
+                }
+
                 if (selected) {
-                    Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
-                        contentDescription = "Selected theme",
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.size(18.dp),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(6.dp)
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(Color.White),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = "Selected theme",
+                            tint = Color(0xFF4CAF50),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
-
-            Column {
-                Text(
-                    text = theme.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                )
-                Text(
-                    text = theme.subtitle,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
         }
+
+        Text(
+            text = theme.title,
+            style = MaterialTheme.typography.bodyMedium,
+            fontFamily = DisplayFontFamily,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun ThemePreviewKey(
+    text: String,
+    bg: Color,
+    fg: Color,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(bg),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            color = fg,
+            fontFamily = DisplayFontFamily,
+            fontWeight = FontWeight.Medium,
+            fontSize = 11.sp,
+            maxLines = 1,
+        )
     }
 }
 

@@ -31,6 +31,19 @@ class BanglaPhoneticEngineTest {
     }
 
     @Test
+    fun allGalleryThemesExposeValidPalettesAndTitles() {
+        assertTrue(KeyboardThemeId.entries.size >= 24)
+        val titles = KeyboardThemeId.entries.map { it.title }
+        assertTrue(titles.containsAll(listOf(
+            "Dark Night", "Greenery", "Aqua Sky", "Light Ocean", "Pastel Leaves",
+            "Rose Quartz", "Minty Fresh", "Deep Teal", "Purple Haze", "Lavender Dream",
+            "Blue Lagoon", "Orchid Bloom", "Midnight Plum", "Oceanic Elegance",
+            "Elegant Midnight Aqua", "Twilight Blossom", "Mystic Magenta", "Black Pearl", "Admiral Black",
+        )))
+        assertTrue(KeyboardThemeId.entries.all { it.title.isNotBlank() && it.subtitle.isNotBlank() })
+    }
+
+    @Test
     fun worldLanguagesCatalogExposesAllWorldLanguages() {
         assertTrue(WorldLanguages.allLanguages.size >= 30)
         assertEquals("English", WorldLanguages.findById("en_US").nativeName)

@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.inputmethodservice.InputMethodService
 import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionListener
@@ -18,6 +20,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import java.util.Locale
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
@@ -78,6 +81,9 @@ class LipiInputMethodService :
 
     private var rootComposeView: View? = null
     private var speechRecognizer: SpeechRecognizer? = null
+    private var hasVoiceComposingText = false
+    private var voiceTriedOffline = false
+    private var voiceTriedFallbackLocale = false
     private var lastShiftTapMillis = 0L
     private var lastSpaceTapMillis = 0L
 
@@ -135,7 +141,7 @@ class LipiInputMethodService :
                         }
                     },
                     onStartVoiceTyping = ::startVoiceTyping,
-                    onStopVoiceTyping = ::stopVoiceTyping,
+                    onStopVoiceTyping = { stopVoiceTyping(commitPartial = true) },
                     onGrantMicPermission = { openAppForMicPermission() },
                     onEmojiTap = ::handleEmojiTap,
                     onSnippetTap = ::handleSnippetTap,
@@ -289,6 +295,9 @@ class LipiInputMethodService :
 
     private fun handleKeyTap(spec: KeySpec) {
         performKeyFeedback()
+        if (uiStateFlow.value.voiceStatus != VoiceStatus.IDLE) {
+            stopVoiceTyping(commitPartial = true)
+        }
         val ic = currentInputConnection ?: return
         val state = uiStateFlow.value
         val ch = spec.output
@@ -329,6 +338,9 @@ class LipiInputMethodService :
     private fun handleKeyLongPress(spec: KeySpec) {
         val secondary = spec.secondaryOutput ?: return
         performKeyFeedback()
+        if (uiStateFlow.value.voiceStatus != VoiceStatus.IDLE) {
+            stopVoiceTyping(commitPartial = true)
+        }
         val ic = currentInputConnection ?: return
         if (uiStateFlow.value.phoneticBuffer.isNotEmpty()) {
             commitPendingPhoneticBuffer()
@@ -339,6 +351,9 @@ class LipiInputMethodService :
 
     private fun handleBackspace() {
         performKeyFeedback()
+        if (uiStateFlow.value.voiceStatus != VoiceStatus.IDLE) {
+            stopVoiceTyping(commitPartial = true)
+        }
         val ic = currentInputConnection ?: return
         val state = uiStateFlow.value
 
@@ -393,6 +408,9 @@ class LipiInputMethodService :
 
     private fun handleSpaceTap() {
         performKeyFeedback()
+        if (uiStateFlow.value.voiceStatus != VoiceStatus.IDLE) {
+            stopVoiceTyping(commitPartial = true)
+        }
         val ic = currentInputConnection ?: return
         val state = uiStateFlow.value
         val prefs = preferencesFlow.value
@@ -449,6 +467,9 @@ class LipiInputMethodService :
 
     private fun handleEnterTap() {
         performKeyFeedback()
+        if (uiStateFlow.value.voiceStatus != VoiceStatus.IDLE) {
+            stopVoiceTyping(commitPartial = true)
+        }
         val ic = currentInputConnection ?: return
         if (uiStateFlow.value.phoneticBuffer.isNotEmpty()) {
             commitPendingPhoneticBuffer()
@@ -490,6 +511,9 @@ class LipiInputMethodService :
     }
 
     private fun applyActiveLanguage(languageId: String, persist: Boolean) {
+        if (uiStateFlow.value.voiceStatus != VoiceStatus.IDLE) {
+            stopVoiceTyping(commitPartial = true)
+        }
         commitPendingPhoneticBuffer()
         val lang = WorldLanguages.findById(languageId)
         uiStateFlow.update { current ->
@@ -502,6 +526,10 @@ class LipiInputMethodService :
                 phoneticBuffer = "",
                 suggestions = emptyList(),
                 infoHintChip = null,
+                voiceStatus = VoiceStatus.IDLE,
+                voicePartialText = "",
+                voiceErrorMessage = null,
+                voiceRmsDb = 0f,
                 activeConsonantForBornomala = detectPrecedingBanglaConsonant(
                     ic = currentInputConnection,
                     layout = lang.scriptLayout,
@@ -572,8 +600,8 @@ class LipiInputMethodService :
 
     private fun handlePanelChange(panel: KeyboardPanel) {
         performKeyFeedback()
-        if (panel != KeyboardPanel.VOICE) {
-            stopVoiceTyping()
+        if (panel != KeyboardPanel.VOICE && uiStateFlow.value.voiceStatus != VoiceStatus.IDLE) {
+            stopVoiceTyping(commitPartial = true)
         }
         if (panel != KeyboardPanel.KEYS) {
             commitPendingPhoneticBuffer()
@@ -594,76 +622,196 @@ class LipiInputMethodService :
         if (!hasAudioPermission) {
             uiStateFlow.update {
                 it.copy(
-                    activePanel = KeyboardPanel.VOICE,
+                    activePanel = KeyboardPanel.KEYS,
                     voiceStatus = VoiceStatus.PERMISSION_NEEDED,
                     voicePartialText = "",
                     voiceErrorMessage = null,
+                    voiceRmsDb = 0f,
                 )
             }
             return
         }
 
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+        val onlineAvailable = isNetworkConnected()
+        val standardAvailable = SpeechRecognizer.isRecognitionAvailable(this)
+        val onDeviceAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
+
+        if (!standardAvailable && !onDeviceAvailable) {
             uiStateFlow.update {
                 it.copy(
-                    activePanel = KeyboardPanel.VOICE,
+                    activePanel = KeyboardPanel.KEYS,
                     voiceStatus = VoiceStatus.UNAVAILABLE,
-                    voiceErrorMessage = "Speech recognition service is not installed on this device.",
+                    voicePartialText = "",
+                    voiceErrorMessage = "এই ডিভাইসে স্পিচ সার্ভিস পাওয়া যায়নি।",
+                    voiceRmsDb = 0f,
                 )
             }
             return
         }
 
-        stopVoiceTyping()
+        voiceTriedOffline = !onlineAvailable
+        voiceTriedFallbackLocale = false
+        val primaryLocale = resolveVoiceLocale(uiStateFlow.value.activeLanguage.speechLocale)
+        launchSpeechSession(localeTag = primaryLocale, preferOffline = !onlineAvailable)
+    }
 
-        val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+    private fun launchSpeechSession(localeTag: String, preferOffline: Boolean) {
+        destroySpeechRecognizer()
+        hasVoiceComposingText = false
+
+        val canUseOnDevice = preferOffline &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
+
+        val recognizer = try {
+            if (canUseOnDevice) {
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            } else {
+                SpeechRecognizer.createSpeechRecognizer(this)
+            }
+        } catch (_: Exception) {
+            SpeechRecognizer.createSpeechRecognizer(this)
+        }
         speechRecognizer = recognizer
+
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeTag)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, localeTag)
+            putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, true)
+            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY)
+            putExtra(RecognizerIntent.EXTRA_HIDE_PARTIAL_TRAILING_PUNCTUATION, true)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2200L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 3000L)
+            if (preferOffline) {
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            }
+        }
+
         recognizer.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {
                 uiStateFlow.update {
                     it.copy(
-                        activePanel = KeyboardPanel.VOICE,
+                        activePanel = KeyboardPanel.KEYS,
                         voiceStatus = VoiceStatus.LISTENING,
                         voicePartialText = "",
                         voiceErrorMessage = null,
+                        voiceRmsDb = 0f,
+                        isOfflineVoiceMode = preferOffline,
                     )
                 }
             }
 
             override fun onBeginningOfSpeech() = Unit
-            override fun onRmsChanged(rmsdB: Float) = Unit
+
+            override fun onRmsChanged(rmsdB: Float) {
+                if (uiStateFlow.value.voiceStatus == VoiceStatus.LISTENING) {
+                    uiStateFlow.update { it.copy(voiceRmsDb = rmsdB) }
+                }
+            }
+
             override fun onBufferReceived(buffer: ByteArray?) = Unit
             override fun onEndOfSpeech() = Unit
 
             override fun onError(error: Int) {
+                if ((error == SpeechRecognizer.ERROR_NETWORK ||
+                        error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ||
+                        error == SpeechRecognizer.ERROR_SERVER) && !voiceTriedOffline
+                ) {
+                    voiceTriedOffline = true
+                    launchSpeechSession(localeTag = localeTag, preferOffline = true)
+                    return
+                }
+
+                if ((error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
+                        error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED) && !voiceTriedFallbackLocale
+                ) {
+                    val fallback = fallbackLocaleFor(localeTag)
+                    if (fallback != null) {
+                        voiceTriedFallbackLocale = true
+                        launchSpeechSession(localeTag = fallback, preferOffline = preferOffline)
+                        return
+                    }
+                }
+
+                if (error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE &&
+                    preferOffline &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                ) {
+                    try {
+                        recognizer.triggerModelDownload(intent)
+                    } catch (_: Exception) {
+                        // Safe ignore if OEM recognizer does not support direct download trigger
+                    }
+                    if (isNetworkConnected()) {
+                        launchSpeechSession(localeTag = localeTag, preferOffline = false)
+                        return
+                    }
+                }
+
+                val capturedPartial = uiStateFlow.value.voicePartialText.trim()
+                if (error == SpeechRecognizer.ERROR_NO_MATCH && capturedPartial.isNotEmpty()) {
+                    currentInputConnection?.commitText("$capturedPartial ", 1)
+                    hasVoiceComposingText = false
+                    uiStateFlow.update {
+                        it.copy(
+                            activePanel = KeyboardPanel.KEYS,
+                            voiceStatus = VoiceStatus.IDLE,
+                            voicePartialText = "",
+                            voiceErrorMessage = null,
+                            voiceRmsDb = 0f,
+                        )
+                    }
+                    return
+                }
+
+                clearVoiceComposingTextIfNeeded()
                 val message = when (error) {
-                    SpeechRecognizer.ERROR_NO_MATCH -> "কিছু শোনা যায়নি, আবার চেষ্টা করুন।"
-                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "কথা বলার সময় শেষ হয়েছে।"
-                    SpeechRecognizer.ERROR_AUDIO -> "মাইক্রোফোন অডিও পাওয়া যায়নি।"
+                    SpeechRecognizer.ERROR_NO_MATCH -> "কিছু শোনা যায়নি, আবার বলুন"
+                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "কোনো কথা পাওয়া যায়নি"
+                    SpeechRecognizer.ERROR_AUDIO -> "মাইক্রোফোন অডিও পাওয়া যায়নি"
                     SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
-                        "ইন্টারনেট সংযোগ বা অফলাইন ভয়েস প্যাক প্রয়োজন।"
-                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "মাইক্রোফোন পারমিশন প্রয়োজন।"
-                    else -> "ভয়েস টাইপিং চালু করা যায়নি ($error)।"
+                        "নেটওয়ার্ক নেই—অফলাইন ভয়েস প্যাক ডাউনলোড করুন"
+                    SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE, SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ->
+                        "${uiStateFlow.value.activeLanguage.spaceLabel} অফলাইন প্যাক পাওয়া যায়নি"
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "মাইক্রোফোন পারমিশন প্রয়োজন"
+                    else -> "ভয়েস চালু করা যায়নি ($error)"
                 }
                 uiStateFlow.update {
                     it.copy(
+                        activePanel = KeyboardPanel.KEYS,
                         voiceStatus = if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
                             VoiceStatus.PERMISSION_NEEDED
                         } else {
                             VoiceStatus.ERROR
                         },
+                        voicePartialText = "",
                         voiceErrorMessage = message,
+                        voiceRmsDb = 0f,
                     )
                 }
             }
 
             override fun onResults(results: Bundle?) {
-                val text = results
-                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull()
-                    ?.trim()
-                if (!text.isNullOrEmpty()) {
-                    currentInputConnection?.commitText("$text ", 1)
+                val candidates = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                val confidences = results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)
+                val bestText = pickBestSpeechCandidate(candidates, confidences)
+                val finalText = bestText ?: uiStateFlow.value.voicePartialText.trim()
+
+                if (finalText.isNotEmpty()) {
+                    val ic = currentInputConnection
+                    ic?.commitText("$finalText ", 1)
+                    hasVoiceComposingText = false
+                    if (ic != null) {
+                        updateNonPhoneticSuggestions(ic)
+                    }
+                } else {
+                    clearVoiceComposingTextIfNeeded()
                 }
                 uiStateFlow.update {
                     it.copy(
@@ -671,6 +819,7 @@ class LipiInputMethodService :
                         voiceStatus = VoiceStatus.IDLE,
                         voicePartialText = "",
                         voiceErrorMessage = null,
+                        voiceRmsDb = 0f,
                     )
                 }
             }
@@ -681,6 +830,8 @@ class LipiInputMethodService :
                     ?.firstOrNull()
                     ?.trim()
                 if (!partial.isNullOrEmpty()) {
+                    currentInputConnection?.setComposingText(partial, 1)
+                    hasVoiceComposingText = true
                     uiStateFlow.update { it.copy(voicePartialText = partial) }
                 }
             }
@@ -688,27 +839,51 @@ class LipiInputMethodService :
             override fun onEvent(eventType: Int, params: Bundle?) = Unit
         })
 
-        val langLocale = uiStateFlow.value.activeLanguage.speechLocale
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, langLocale)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, langLocale)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-        }
-
         uiStateFlow.update {
             it.copy(
-                activePanel = KeyboardPanel.VOICE,
+                activePanel = KeyboardPanel.KEYS,
                 voiceStatus = VoiceStatus.LISTENING,
                 voicePartialText = "",
                 voiceErrorMessage = null,
+                voiceRmsDb = 0f,
+                isOfflineVoiceMode = preferOffline,
             )
         }
-        recognizer.startListening(intent)
+        try {
+            recognizer.startListening(intent)
+        } catch (_: Exception) {
+            uiStateFlow.update {
+                it.copy(
+                    activePanel = KeyboardPanel.KEYS,
+                    voiceStatus = VoiceStatus.ERROR,
+                    voiceErrorMessage = "ভয়েস রেকগনিশন শুরু করা যায়নি",
+                    voiceRmsDb = 0f,
+                )
+            }
+        }
     }
 
-    private fun stopVoiceTyping() {
+    private fun stopVoiceTyping(commitPartial: Boolean = false) {
+        val partial = uiStateFlow.value.voicePartialText.trim()
+        if (commitPartial && hasVoiceComposingText && partial.isNotEmpty()) {
+            currentInputConnection?.commitText("$partial ", 1)
+            hasVoiceComposingText = false
+        } else {
+            clearVoiceComposingTextIfNeeded()
+        }
+        destroySpeechRecognizer()
+        uiStateFlow.update {
+            it.copy(
+                voiceStatus = VoiceStatus.IDLE,
+                voicePartialText = "",
+                voiceErrorMessage = null,
+                voiceRmsDb = 0f,
+                isOfflineVoiceMode = false,
+            )
+        }
+    }
+
+    private fun destroySpeechRecognizer() {
         try {
             speechRecognizer?.stopListening()
             speechRecognizer?.cancel()
@@ -717,6 +892,63 @@ class LipiInputMethodService :
             // Safe cleanup across vendor SpeechRecognizer implementations
         }
         speechRecognizer = null
+    }
+
+    private fun clearVoiceComposingTextIfNeeded() {
+        if (hasVoiceComposingText) {
+            currentInputConnection?.setComposingText("", 1)
+            currentInputConnection?.finishComposingText()
+            hasVoiceComposingText = false
+        }
+    }
+
+    private fun isNetworkConnected(): Boolean {
+        return try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+            val network = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(network) ?: return false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun resolveVoiceLocale(rawLocale: String): String {
+        val tag = rawLocale.replace('_', '-').trim()
+        if (tag.isEmpty()) return "en-US"
+        val parsed = Locale.forLanguageTag(tag).toLanguageTag()
+        return if (parsed.isBlank() || parsed == "und") tag else parsed
+    }
+
+    private fun fallbackLocaleFor(localeTag: String): String? {
+        return when {
+            localeTag.equals("bn-BD", ignoreCase = true) -> "bn-IN"
+            localeTag.equals("bn-IN", ignoreCase = true) -> "bn"
+            localeTag.contains('-') -> localeTag.substringBefore('-')
+            else -> null
+        }
+    }
+
+    private fun pickBestSpeechCandidate(
+        candidates: List<String>?,
+        confidences: FloatArray?,
+    ): String? {
+        if (candidates.isNullOrEmpty()) return null
+        if (confidences != null && confidences.size == candidates.size) {
+            var bestIdx = -1
+            var bestScore = -1f
+            for (i in candidates.indices) {
+                val text = candidates[i]?.trim().orEmpty()
+                if (text.isNotEmpty() && confidences[i] > bestScore) {
+                    bestScore = confidences[i]
+                    bestIdx = i
+                }
+            }
+            if (bestIdx >= 0) {
+                return candidates[bestIdx].trim()
+            }
+        }
+        return candidates.firstOrNull { !it.isNullOrBlank() }?.trim()
     }
 
     private fun handleEmojiTap(emoji: String) {

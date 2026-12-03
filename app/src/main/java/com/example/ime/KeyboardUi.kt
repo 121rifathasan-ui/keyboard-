@@ -76,6 +76,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -168,6 +169,8 @@ data class KeyboardUiState(
     val voiceStatus: VoiceStatus = VoiceStatus.IDLE,
     val voicePartialText: String = "",
     val voiceErrorMessage: String? = null,
+    val voiceRmsDb: Float = 0f,
+    val isOfflineVoiceMode: Boolean = false,
     val activeConsonantForBornomala: String? = null,
 )
 
@@ -223,6 +226,15 @@ fun LipiKeyboardRoot(
     var waveIdSeq by remember { mutableLongStateOf(0L) }
     var animationFrameNanos by remember { mutableLongStateOf(0L) }
 
+    LaunchedEffect(
+        uiState.activeLanguage.id,
+        uiState.symbolPage,
+        uiState.isNumericField,
+        uiState.activePanel,
+    ) {
+        activePreview = null
+    }
+
     LaunchedEffect(activeWaves.isNotEmpty(), palette.hasTapGlowAnimation) {
         if (!palette.hasTapGlowAnimation) {
             activeWaves.clear()
@@ -260,10 +272,10 @@ fun LipiKeyboardRoot(
 
                     drawCircle(
                         brush = Brush.radialGradient(
-                            0.0f to wave.c1.copy(alpha = 0.92f * fade),
-                            0.30f to wave.c2.copy(alpha = 0.78f * fade),
-                            0.58f to wave.c3.copy(alpha = 0.56f * fade),
-                            0.82f to wave.c4.copy(alpha = 0.30f * fade),
+                            0.0f to wave.c1.copy(alpha = 0.88f * fade),
+                            0.30f to wave.c2.copy(alpha = 0.72f * fade),
+                            0.58f to wave.c3.copy(alpha = 0.48f * fade),
+                            0.82f to wave.c4.copy(alpha = 0.24f * fade),
                             1.0f to Color.Transparent,
                             center = wave.center,
                             radius = radius,
@@ -272,22 +284,22 @@ fun LipiKeyboardRoot(
                         center = wave.center,
                     )
                     drawCircle(
-                        color = wave.c1.copy(alpha = 0.62f * fade),
+                        color = wave.c1.copy(alpha = 0.36f * fade),
                         radius = (radius * 0.38f).coerceAtLeast(1f),
                         center = wave.center,
-                        style = Stroke(width = (18.dp.toPx() * fade).coerceAtLeast(1.5f)),
+                        style = Stroke(width = (26.dp.toPx() * fade).coerceAtLeast(2f)),
                     )
                     drawCircle(
-                        color = wave.c2.copy(alpha = 0.54f * fade),
+                        color = wave.c2.copy(alpha = 0.28f * fade),
                         radius = (radius * 0.64f).coerceAtLeast(1f),
                         center = wave.center,
-                        style = Stroke(width = (14.dp.toPx() * fade).coerceAtLeast(1.5f)),
+                        style = Stroke(width = (22.dp.toPx() * fade).coerceAtLeast(2f)),
                     )
                     drawCircle(
-                        color = wave.c3.copy(alpha = 0.44f * fade),
+                        color = wave.c3.copy(alpha = 0.20f * fade),
                         radius = (radius * 0.88f).coerceAtLeast(1f),
                         center = wave.center,
-                        style = Stroke(width = (10.dp.toPx() * fade).coerceAtLeast(1.2f)),
+                        style = Stroke(width = (18.dp.toPx() * fade).coerceAtLeast(1.5f)),
                     )
                 }
             }
@@ -306,6 +318,8 @@ fun LipiKeyboardRoot(
                 onPanelChange = onPanelChange,
                 onToggleNumberRow = onToggleNumberRow,
                 onStartVoiceTyping = onStartVoiceTyping,
+                onStopVoiceTyping = onStopVoiceTyping,
+                onGrantMicPermission = onGrantMicPermission,
                 onOpenLanguagesInApp = onOpenLanguagesInApp,
                 onOpenThemesInApp = onOpenThemesInApp,
                 onOpenSettings = onOpenSettings,
@@ -352,7 +366,7 @@ fun LipiKeyboardRoot(
                                 .padding(horizontal = 3.dp, vertical = if (isDenseGrid) 4.dp else 5.dp),
                             verticalArrangement = Arrangement.spacedBy(if (isDenseGrid) 4.dp else 6.dp),
                         ) {
-                            rows.forEach { rowKeys ->
+                            rows.forEachIndexed { rowIndex, rowKeys ->
                                 val horizontalPad = if (rowKeys.size == 9) 17.dp else 0.dp
                                 Row(
                                     modifier = Modifier
@@ -361,87 +375,95 @@ fun LipiKeyboardRoot(
                                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    rowKeys.forEach { spec ->
-                                        KeyboardKeyItem(
-                                            spec = spec,
-                                            palette = palette,
-                                            shiftState = uiState.shiftState,
-                                            imeAction = uiState.imeAction,
-                                            spaceSwipeAction = preferences.spaceSwipeAction,
-                                            isDenseGrid = isDenseGrid,
-                                            modifier = Modifier
-                                                .weight(spec.weight)
-                                                .height(actualRowHeight),
-                                            onPreviewChange = { label, keyTopCenter ->
-                                                if (preferences.keyPopupPreview && label != null && keyTopCenter != null) {
-                                                    activePreview = PressedPreview(
-                                                        label = label,
-                                                        centerX = keyTopCenter.x - rootPosition.x,
-                                                        topY = keyTopCenter.y - rootPosition.y,
-                                                    )
-                                                } else {
-                                                    activePreview = null
-                                                }
-                                            },
-                                            onPressPulse = { keyCenterInRoot, pressedAccentColor ->
-                                                if (palette.hasTapGlowAnimation && keyCenterInRoot != Offset.Zero) {
-                                                    val localCenter = Offset(
-                                                        x = keyCenterInRoot.x - rootPosition.x,
-                                                        y = keyCenterInRoot.y - rootPosition.y,
-                                                    )
-                                                    val now = System.nanoTime()
-                                                    animationFrameNanos = now
-                                                    val seq = waveIdSeq++
-                                                    val pool = palette.glowPalette
-                                                    val startIdx = if (pool.isNotEmpty()) {
-                                                        val idx = pool.indexOf(pressedAccentColor)
-                                                        if (idx >= 0) idx else (seq % pool.size).toInt()
+                                    rowKeys.forEachIndexed { colIndex, spec ->
+                                        androidx.compose.runtime.key(
+                                            uiState.activeLanguage.id,
+                                            uiState.symbolPage,
+                                            uiState.isNumericField,
+                                            rowIndex,
+                                            colIndex,
+                                        ) {
+                                            KeyboardKeyItem(
+                                                spec = spec,
+                                                palette = palette,
+                                                shiftState = uiState.shiftState,
+                                                imeAction = uiState.imeAction,
+                                                spaceSwipeAction = preferences.spaceSwipeAction,
+                                                isDenseGrid = isDenseGrid,
+                                                modifier = Modifier
+                                                    .weight(spec.weight)
+                                                    .height(actualRowHeight),
+                                                onPreviewChange = { label, keyTopCenter ->
+                                                    if (preferences.keyPopupPreview && label != null && keyTopCenter != null) {
+                                                        activePreview = PressedPreview(
+                                                            label = label,
+                                                            centerX = keyTopCenter.x - rootPosition.x,
+                                                            topY = keyTopCenter.y - rootPosition.y,
+                                                        )
                                                     } else {
-                                                        0
+                                                        activePreview = null
                                                     }
-                                                    val c2 = if (pool.isNotEmpty()) pool[(startIdx + 1) % pool.size] else palette.glowSecondary
-                                                    val c3 = if (pool.isNotEmpty()) pool[(startIdx + 3) % pool.size] else palette.glowPrimary
-                                                    val c4 = if (pool.isNotEmpty()) pool[(startIdx + 5) % pool.size] else palette.glowSecondary
-                                                    activeWaves.add(
-                                                        TapGlowWave(
-                                                            id = seq,
-                                                            center = localCenter,
-                                                            c1 = pressedAccentColor,
-                                                            c2 = c2,
-                                                            c3 = c3,
-                                                            c4 = c4,
-                                                            startedAtNanos = now,
-                                                        ),
-                                                    )
-                                                }
-                                            },
-                                            onTap = {
-                                                when (spec.action) {
-                                                    is KeyAction.Text -> onKeyTap(spec)
-                                                    KeyAction.Backspace -> onBackspaceStep()
-                                                    KeyAction.Shift -> onShiftTap()
-                                                    KeyAction.Enter -> onEnterTap()
-                                                    KeyAction.Space -> onSpaceTap()
-                                                    KeyAction.ToggleSymbols -> onToggleSymbols()
-                                                    KeyAction.ToggleMoreSymbols -> onToggleMoreSymbols()
-                                                    KeyAction.SwitchLanguage -> onSwitchLanguageTap()
-                                                    KeyAction.ToggleEmoji -> onPanelChange(KeyboardPanel.EMOJI)
-                                                }
-                                            },
-                                            onLongPress = {
-                                                when (spec.action) {
-                                                    KeyAction.SwitchLanguage -> onSwitchLanguageLongPress()
-                                                    is KeyAction.Text -> {
-                                                        if (!spec.secondaryOutput.isNullOrEmpty()) {
-                                                            onKeyLongPress(spec)
+                                                },
+                                                onPressPulse = { keyCenterInRoot, pressedAccentColor ->
+                                                    if (palette.hasTapGlowAnimation && keyCenterInRoot != Offset.Zero) {
+                                                        val localCenter = Offset(
+                                                            x = keyCenterInRoot.x - rootPosition.x,
+                                                            y = keyCenterInRoot.y - rootPosition.y,
+                                                        )
+                                                        val now = System.nanoTime()
+                                                        animationFrameNanos = now
+                                                        val seq = waveIdSeq++
+                                                        val pool = palette.glowPalette
+                                                        val startIdx = if (pool.isNotEmpty()) {
+                                                            val idx = pool.indexOf(pressedAccentColor)
+                                                            if (idx >= 0) idx else (seq % pool.size).toInt()
+                                                        } else {
+                                                            0
                                                         }
+                                                        val c2 = if (pool.isNotEmpty()) pool[(startIdx + 1) % pool.size] else palette.glowSecondary
+                                                        val c3 = if (pool.isNotEmpty()) pool[(startIdx + 3) % pool.size] else palette.glowPrimary
+                                                        val c4 = if (pool.isNotEmpty()) pool[(startIdx + 5) % pool.size] else palette.glowSecondary
+                                                        activeWaves.add(
+                                                            TapGlowWave(
+                                                                id = seq,
+                                                                center = localCenter,
+                                                                c1 = pressedAccentColor,
+                                                                c2 = c2,
+                                                                c3 = c3,
+                                                                c4 = c4,
+                                                                startedAtNanos = now,
+                                                            ),
+                                                        )
                                                     }
-                                                    else -> Unit
-                                                }
-                                            },
-                                            onBackspaceRepeatStep = onBackspaceStep,
-                                            onSpaceSwipeStep = onSpaceSwipe,
-                                        )
+                                                },
+                                                onTap = {
+                                                    when (spec.action) {
+                                                        is KeyAction.Text -> onKeyTap(spec)
+                                                        KeyAction.Backspace -> onBackspaceStep()
+                                                        KeyAction.Shift -> onShiftTap()
+                                                        KeyAction.Enter -> onEnterTap()
+                                                        KeyAction.Space -> onSpaceTap()
+                                                        KeyAction.ToggleSymbols -> onToggleSymbols()
+                                                        KeyAction.ToggleMoreSymbols -> onToggleMoreSymbols()
+                                                        KeyAction.SwitchLanguage -> onSwitchLanguageTap()
+                                                        KeyAction.ToggleEmoji -> onPanelChange(KeyboardPanel.EMOJI)
+                                                    }
+                                                },
+                                                onLongPress = {
+                                                    when (spec.action) {
+                                                        KeyAction.SwitchLanguage -> onSwitchLanguageLongPress()
+                                                        is KeyAction.Text -> {
+                                                            if (!spec.secondaryOutput.isNullOrEmpty()) {
+                                                                onKeyLongPress(spec)
+                                                            }
+                                                        }
+                                                        else -> Unit
+                                                    }
+                                                },
+                                                onBackspaceRepeatStep = onBackspaceStep,
+                                                onSpaceSwipeStep = onSpaceSwipe,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -535,12 +557,25 @@ private fun RidmikUtilityTopBar(
     onPanelChange: (KeyboardPanel) -> Unit,
     onToggleNumberRow: () -> Unit,
     onStartVoiceTyping: () -> Unit,
+    onStopVoiceTyping: () -> Unit,
+    onGrantMicPermission: () -> Unit,
     onOpenLanguagesInApp: () -> Unit,
     onOpenThemesInApp: () -> Unit,
     onOpenSettings: () -> Unit,
     onSuggestionTap: (String) -> Unit,
     onInfoHintTap: () -> Unit,
 ) {
+    if (uiState.voiceStatus != VoiceStatus.IDLE && uiState.activePanel == KeyboardPanel.KEYS) {
+        InlineVoiceToolbar(
+            uiState = uiState,
+            palette = palette,
+            onStartVoiceTyping = onStartVoiceTyping,
+            onStopVoiceTyping = onStopVoiceTyping,
+            onGrantMicPermission = onGrantMicPermission,
+        )
+        return
+    }
+
     val showSuggestions = uiState.activePanel == KeyboardPanel.KEYS &&
         (uiState.suggestions.isNotEmpty() || uiState.phoneticBuffer.isNotEmpty() || uiState.infoHintChip != null)
 
@@ -709,11 +744,212 @@ private fun RidmikUtilityTopBar(
         )
         ToolbarUtilityIcon(
             icon = Icons.Rounded.Mic,
-            tint = if (uiState.activePanel == KeyboardPanel.VOICE) palette.accentKeyBackground else palette.toolbarIconTint,
+            tint = if (uiState.voiceStatus == VoiceStatus.LISTENING) palette.accentKeyBackground else palette.toolbarIconTint,
             contentDescription = stringResource(R.string.cd_voice_typing),
             testTag = "toolbar_mic_button",
-            onClick = onStartVoiceTyping,
+            onClick = {
+                if (uiState.voiceStatus == VoiceStatus.LISTENING) {
+                    onStopVoiceTyping()
+                } else {
+                    onStartVoiceTyping()
+                }
+            },
         )
+    }
+}
+
+@Composable
+private fun InlineVoiceToolbar(
+    uiState: KeyboardUiState,
+    palette: KeyboardPalette,
+    onStartVoiceTyping: () -> Unit,
+    onStopVoiceTyping: () -> Unit,
+    onGrantMicPermission: () -> Unit,
+) {
+    val normalizedLevel = ((uiState.voiceRmsDb.coerceIn(-2f, 10f) + 2f) / 12f)
+    val animatedScale by animateFloatAsState(
+        targetValue = if (uiState.voiceStatus == VoiceStatus.LISTENING) {
+            1f + normalizedLevel * 0.24f
+        } else {
+            1f
+        },
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 500f),
+        label = "inline_voice_mic_scale",
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .background(palette.toolbarBackground)
+            .testTag("inline_voice_toolbar"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(start = 6.dp)
+                .size(34.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onStopVoiceTyping),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = "Stop voice typing",
+                tint = palette.toolbarIconTint,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            when (uiState.voiceStatus) {
+                VoiceStatus.LISTENING -> {
+                    val statusLabel = if (uiState.voicePartialText.isNotBlank()) {
+                        uiState.voicePartialText
+                    } else if (uiState.isOfflineVoiceMode) {
+                        "Listening Offline (${uiState.activeLanguage.spaceLabel})…"
+                    } else {
+                        "Listening (${uiState.activeLanguage.spaceLabel})…"
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size((8 + normalizedLevel * 4).dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFFFC107)),
+                        )
+                        Text(
+                            text = statusLabel,
+                            color = palette.toolbarIconTint,
+                            fontFamily = BanglaBodyFontFamily,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 15.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                VoiceStatus.PERMISSION_NEEDED -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "মাইক্রোফোন পারমিশন দিন",
+                            color = palette.toolbarIconTint,
+                            fontFamily = BanglaBodyFontFamily,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Surface(
+                            onClick = onGrantMicPermission,
+                            shape = RoundedCornerShape(10.dp),
+                            color = palette.accentKeyBackground,
+                            modifier = Modifier.height(28.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "Allow",
+                                    color = palette.onAccentKey,
+                                    fontFamily = DisplayFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                VoiceStatus.ERROR, VoiceStatus.UNAVAILABLE -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = uiState.voiceErrorMessage ?: "আবার চেষ্টা করুন",
+                            color = palette.toolbarIconTint,
+                            fontFamily = BanglaBodyFontFamily,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (uiState.voiceStatus == VoiceStatus.ERROR) {
+                            Surface(
+                                onClick = onStartVoiceTyping,
+                                shape = RoundedCornerShape(10.dp),
+                                color = palette.accentKeyBackground,
+                                modifier = Modifier.height(28.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 10.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = "Retry",
+                                        color = palette.onAccentKey,
+                                        fontFamily = DisplayFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                VoiceStatus.IDLE -> Unit
+            }
+        }
+
+        // Curved golden-amber corner Mic button matching reference voice overlay screenshot
+        Box(
+            modifier = Modifier
+                .size(width = 58.dp, height = 44.dp)
+                .clip(RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp))
+                .background(
+                    if (uiState.voiceStatus == VoiceStatus.LISTENING) {
+                        Color(0xFFFFC107)
+                    } else {
+                        palette.accentKeyBackground
+                    }
+                )
+                .clickable {
+                    when (uiState.voiceStatus) {
+                        VoiceStatus.LISTENING -> onStopVoiceTyping()
+                        VoiceStatus.PERMISSION_NEEDED -> onGrantMicPermission()
+                        else -> onStartVoiceTyping()
+                    }
+                }
+                .testTag("inline_voice_mic_pill"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Mic,
+                contentDescription = stringResource(R.string.cd_voice_typing),
+                tint = if (uiState.voiceStatus == VoiceStatus.LISTENING) {
+                    Color(0xFF00695C)
+                } else {
+                    palette.onAccentKey
+                },
+                modifier = Modifier
+                    .size(22.dp)
+                    .scale(animatedScale),
+            )
+        }
     }
 }
 
@@ -758,7 +994,7 @@ private fun KeyboardKeyItem(
     onBackspaceRepeatStep: () -> Unit,
     onSpaceSwipeStep: (Int) -> Unit,
 ) {
-    var isPressed by remember { mutableStateOf(false) }
+    var isPressed by remember(spec.action) { mutableStateOf(false) }
     var keyTopCenter by remember { mutableStateOf(Offset.Zero) }
     var keyCenter by remember { mutableStateOf(Offset.Zero) }
     var tapColorCursor by remember(spec.label) { mutableIntStateOf(abs(spec.label.hashCode())) }
@@ -779,6 +1015,13 @@ private fun KeyboardKeyItem(
     val currentOnPressPulse by rememberUpdatedState(onPressPulse)
     val currentSwipeMode by rememberUpdatedState(spaceSwipeAction)
     val currentPalette by rememberUpdatedState(palette)
+
+    DisposableEffect(spec.action) {
+        onDispose {
+            isPressed = false
+            currentOnPreview(null, null)
+        }
+    }
 
     LaunchedEffect(isPressed, palette.hasTapGlowAnimation) {
         if (!isPressed || !palette.hasTapGlowAnimation) return@LaunchedEffect
@@ -801,7 +1044,7 @@ private fun KeyboardKeyItem(
     }
     val targetBgColor = when {
         palette.hasTapGlowAnimation && isPressed -> activeKeyGlowColor.copy(alpha = 0.94f)
-        palette.hasTapGlowAnimation && !spec.isAccent -> idleBgColor.copy(alpha = 0.78f)
+        palette.hasTapGlowAnimation && !spec.isAccent -> idleBgColor.copy(alpha = 0.72f)
         isPressed -> palette.keyPressedBackground
         else -> idleBgColor
     }
@@ -842,6 +1085,7 @@ private fun KeyboardKeyItem(
     }
 
     val isTextKey = spec.action is KeyAction.Text && !spec.isModifier
+    val shadowLayerColor = if (palette.hasTapGlowAnimation) Color.Transparent else palette.keyShadow
 
     Box(
         modifier = modifier
@@ -855,8 +1099,8 @@ private fun KeyboardKeyItem(
                 )
             }
             .clip(RoundedCornerShape(6.dp))
-            .background(palette.keyShadow)
-            .padding(bottom = 1.5.dp)
+            .background(shadowLayerColor)
+            .padding(bottom = if (palette.hasTapGlowAnimation) 0.dp else 1.5.dp)
             .clip(RoundedCornerShape(6.dp))
             .background(bgColor)
             .then(
@@ -911,39 +1155,43 @@ private fun KeyboardKeyItem(
                         }
                     }
 
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Main)
-                        val change = event.changes.firstOrNull { it.id == down.id }
-                        if (change == null || !change.pressed) {
-                            break
-                        }
-                        if (spec.action == KeyAction.Space) {
-                            val dx = change.position.x - lastX
-                            lastX = change.position.x
-                            accumulatedDragX += dx
-                            if (currentSwipeMode == SpaceSwipeAction.SWITCH_LANGUAGE) {
-                                if (!didSwipe && abs(accumulatedDragX) >= langSwipePx) {
-                                    didSwipe = true
-                                    currentOnSpaceSwipe(if (accumulatedDragX > 0) 1 else -1)
-                                }
-                            } else {
-                                if (abs(accumulatedDragX) >= cursorStepPx) {
-                                    val steps = (accumulatedDragX / cursorStepPx).toInt()
-                                    if (steps != 0) {
+                    var completedNormally = false
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Main)
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (change == null || !change.pressed) {
+                                break
+                            }
+                            if (spec.action == KeyAction.Space) {
+                                val dx = change.position.x - lastX
+                                lastX = change.position.x
+                                accumulatedDragX += dx
+                                if (currentSwipeMode == SpaceSwipeAction.SWITCH_LANGUAGE) {
+                                    if (!didSwipe && abs(accumulatedDragX) >= langSwipePx) {
                                         didSwipe = true
-                                        currentOnSpaceSwipe(steps)
-                                        accumulatedDragX -= steps * cursorStepPx
+                                        currentOnSpaceSwipe(if (accumulatedDragX > 0) 1 else -1)
+                                    }
+                                } else {
+                                    if (abs(accumulatedDragX) >= cursorStepPx) {
+                                        val steps = (accumulatedDragX / cursorStepPx).toInt()
+                                        if (steps != 0) {
+                                            didSwipe = true
+                                            currentOnSpaceSwipe(steps)
+                                            accumulatedDragX -= steps * cursorStepPx
+                                        }
                                     }
                                 }
                             }
                         }
+                        completedNormally = true
+                    } finally {
+                        longPressJob.cancel()
+                        isPressed = false
+                        currentOnPreview(null, null)
                     }
 
-                    longPressJob.cancel()
-                    isPressed = false
-                    currentOnPreview(null, null)
-
-                    if (!longPressTriggered && !didSwipe && spec.action != KeyAction.Backspace) {
+                    if (completedNormally && !longPressTriggered && !didSwipe && spec.action != KeyAction.Backspace) {
                         currentOnTap()
                     }
                 }
