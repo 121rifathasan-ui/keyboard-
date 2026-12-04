@@ -23,11 +23,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Numbers
+import androidx.compose.material.icons.rounded.PlayCircleOutline
+import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -41,6 +44,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -92,6 +96,8 @@ fun SetupAndTestScreen(
     onTestPadTextChange: (String) -> Unit,
     onRefreshStatus: () -> Unit,
     onRequestMicPermission: () -> Unit,
+    onWatchRewardedAd: () -> Unit = {},
+    onOpenPrivacyPolicy: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -184,15 +190,27 @@ fun SetupAndTestScreen(
                             }
                         }
 
-                        IconButton(
-                            onClick = onRefreshStatus,
-                            modifier = Modifier.testTag("refresh_ime_status_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = "Refresh status",
-                                tint = Color(0xFFFAF7F2),
-                            )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = onOpenPrivacyPolicy,
+                                modifier = Modifier.testTag("hero_privacy_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PrivacyTip,
+                                    contentDescription = "Privacy Policy",
+                                    tint = Color(0xFFFAF7F2),
+                                )
+                            }
+                            IconButton(
+                                onClick = onRefreshStatus,
+                                modifier = Modifier.testTag("refresh_ime_status_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = "Refresh status",
+                                    tint = Color(0xFFFAF7F2),
+                                )
+                            }
                         }
                     }
                 }
@@ -396,6 +414,132 @@ fun SetupAndTestScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                }
+            }
+        }
+
+        // Rewarded Ad Support Card
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ),
+                border = CardDefaults.outlinedCardBorder(),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "অ্যাপ সাপোর্ট ও রিওয়ার্ড অ্যাড",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            text = "একটি ছোট ভিডিও অ্যাড দেখে অ্যাপটি ফ্রি ব্যবহার করতে সহযোগিতা করুন।",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Button(
+                        onClick = onWatchRewardedAd,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.testTag("setup_rewarded_ad_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayCircleOutline,
+                            contentDescription = "Watch rewarded ad",
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("ভিডিও দেখুন")
+                    }
+                }
+            }
+        }
+
+        // Privacy Policy & Data Safety Disclosure Card
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ),
+                border = CardDefaults.outlinedCardBorder(),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PrivacyTip,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            text = "প্রাইভেসি পলিসি ও তথ্য সুরক্ষা (Privacy Policy)",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
+                    Text(
+                        text = "Lipi Keyboard আপনার টাইপ করা লেখা বা পাসওয়ার্ড সার্ভারে সংগ্রহ বা সংরক্ষণ করে না। বিজ্ঞাপন দেখানোর জন্য থার্ড-পার্টি Unity Ads ডিভাইস ও অ্যাডভার্টাইজিং আইডি ব্যবহার করতে পারে।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "Developer: ${PrivacyPolicyConstants.DEVELOPER_NAME} • ${PrivacyPolicyConstants.LAST_UPDATED}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        FilledTonalButton(
+                            onClick = onOpenPrivacyPolicy,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("setup_privacy_policy_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PrivacyTip,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Privacy Policy")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                PrivacyPolicyConstants.openUrl(
+                                    context,
+                                    PrivacyPolicyConstants.PRIVACY_POLICY_URL,
+                                )
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("setup_privacy_web_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Website")
+                        }
                     }
                 }
             }

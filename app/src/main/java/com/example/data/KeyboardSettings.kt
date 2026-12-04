@@ -664,6 +664,7 @@ data class KeyboardPreferences(
     val heightPreset: KeyboardHeightPreset = KeyboardHeightPreset.STANDARD,
     val recentEmojis: List<String> = DEFAULT_RECENT_EMOJIS,
     val pinnedSnippets: List<String> = DEFAULT_SNIPPETS,
+    val clipboardEntries: List<ClipboardEntry> = DEFAULT_CLIPBOARD_ENTRIES,
 )
 
 val DEFAULT_RECENT_EMOJIS = listOf(
@@ -676,3 +677,6 @@ val DEFAULT_SNIPPETS = listOf(
     "ধন্যবাদ!",
     "আমি একটু পরে কল করছি।",
 )
+
+val DEFAULT_CLIPBOARD_ENTRIES: List<ClipboardEntry> =
+    ClipboardHistoryHelper.defaultEntriesFromSnippets(DEFAULT_SNIPPETS)

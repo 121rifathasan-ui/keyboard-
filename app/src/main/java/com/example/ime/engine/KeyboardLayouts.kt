@@ -667,23 +667,13 @@ object KeyboardLayouts {
     )
 
     val emojiCategories: List<Pair<String, List<String>>> = listOf(
-        "😊" to listOf(
-            "😊", "😂", "🥰", "😍", "🤩", "😘", "😅", "🤣",
-            "😉", "😌", "🥺", "😭", "😎", "🤔", "😴", "🥳",
-            "😇", "🤗", "🤭", "😳", "😤", "😢", "🤯", "🤩",
-        ),
-        "👍" to listOf(
-            "👍", "👎", "🙏", "👏", "🤝", "✌️", "🤞", "🫶",
-            "💪", "👌", "👋", "🙌", "✍️", "👀", "🎉", "🔥",
-            "✨", "💯", "⭐", "🌟", "💐", "🌹", "☕", "🍵",
-        ),
-        "❤️" to listOf(
-            "❤️", "🧡", "💛", "💚", "💙", "💜", "🤍", "🖤",
-            "💖", "💘", "💝", "💕", "💓", "❤️‍🔥", "💔", "💞",
-        ),
-        "🇧🇩" to listOf(
-            "🇧🇩", "🕌", "🌙", "🌸", "🌺", "🌻", "🌿", "🌴",
-            "🍚", "🍛", "🫖", "🥭", "🚲", "🚤", "📚", "💻",
-        ),
+        "😊" to EmojiCatalog.smileysAndPeople,
+        "🌸" to EmojiCatalog.animalsAndNature,
+        "🍔" to EmojiCatalog.foodAndDrink,
+        "⚽" to EmojiCatalog.activities,
+        "🚗" to EmojiCatalog.travelAndPlaces,
+        "👑" to EmojiCatalog.objects,
+        "🔺" to EmojiCatalog.symbols,
+        "🇧🇩" to EmojiCatalog.flags,
     )
 }

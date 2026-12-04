@@ -1,6 +1,7 @@
 package com.example.ime
 
 import android.Manifest
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -38,6 +39,7 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.example.MainActivity
+import com.example.data.CLIPBOARD_RECENT_EXPIRY_MILLIS
 import com.example.data.KeyboardPreferences
 import com.example.data.KeyboardPreferencesRepository
 import com.example.data.KeyboardScriptLayout
@@ -51,6 +53,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -86,11 +89,24 @@ class LipiInputMethodService :
     private var voiceTriedFallbackLocale = false
     private var lastShiftTapMillis = 0L
     private var lastSpaceTapMillis = 0L
+    private var isPasswordInputActive = false
+    private var clipboardManager: ClipboardManager? = null
+    private val primaryClipChangedListener = ClipboardManager.OnPrimaryClipChangedListener {
+        captureSystemClipboard(forceCapture = true)
+    }
 
     override fun onCreate() {
         super.onCreate()
         savedStateRegistryController.performRestore(null)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+
+        clipboardManager = (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.also { cm ->
+            try {
+                cm.addPrimaryClipChangedListener(primaryClipChangedListener)
+            } catch (_: Exception) {
+                // Safe ignore if OS restricts listener registration
+            }
+        }
 
         repository = KeyboardPreferencesRepository(applicationContext)
         serviceScope.launch {
@@ -145,6 +161,10 @@ class LipiInputMethodService :
                     onGrantMicPermission = { openAppForMicPermission() },
                     onEmojiTap = ::handleEmojiTap,
                     onSnippetTap = ::handleSnippetTap,
+                    onToggleClipboardPin = ::handleToggleClipboardPin,
+                    onDeleteClipboardEntry = ::handleDeleteClipboardEntry,
+                    onClearRecentClipboard = ::handleClearRecentClipboard,
+                    onPruneExpiredClipboard = ::handlePruneExpiredClipboard,
                     onEditAction = ::handleEditAction,
                     onOpenLanguagesInApp = { openAppTab(MainActivity.TAB_LANGUAGES) },
                     onOpenThemesInApp = { openAppTab(MainActivity.TAB_CUSTOMIZE) },
@@ -167,7 +187,8 @@ class LipiInputMethodService :
         super.onWindowShown()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
-        refreshClipboardSnippet()
+        captureSystemClipboard(forceCapture = false)
+        handlePruneExpiredClipboard()
     }
 
     override fun onWindowHidden() {
@@ -189,6 +210,7 @@ class LipiInputMethodService :
             variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
             variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
             variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        isPasswordInputActive = isPassword
 
         val isNumberField = inputClass == InputType.TYPE_CLASS_NUMBER ||
             inputClass == InputType.TYPE_CLASS_PHONE
@@ -230,7 +252,8 @@ class LipiInputMethodService :
                 ),
             )
         }
-        refreshClipboardSnippet()
+        captureSystemClipboard(forceCapture = false)
+        handlePruneExpiredClipboard()
     }
 
     override fun onUpdateSelection(
@@ -258,6 +281,12 @@ class LipiInputMethodService :
     }
 
     override fun onDestroy() {
+        try {
+            clipboardManager?.removePrimaryClipChangedListener(primaryClipChangedListener)
+        } catch (_: Exception) {
+            // Safe cleanup
+        }
+        clipboardManager = null
         stopVoiceTyping()
         speechRecognizer?.destroy()
         speechRecognizer = null
@@ -267,16 +296,55 @@ class LipiInputMethodService :
         super.onDestroy()
     }
 
-    private fun refreshClipboardSnippet() {
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        val clipText = cm?.primaryClip
+    private fun captureSystemClipboard(forceCapture: Boolean) {
+        if (isPasswordInputActive) return
+        val cm = clipboardManager ?: (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager) ?: return
+        val clip = try {
+            cm.primaryClip
+        } catch (_: Exception) {
+            null
+        }
+        val desc = try {
+            cm.primaryClipDescription
+        } catch (_: Exception) {
+            clip?.description
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val isSensitive = desc?.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE, false) == true
+            if (isSensitive) return
+        }
+
+        val clipText = clip
             ?.takeIf { it.itemCount > 0 }
             ?.getItemAt(0)
             ?.coerceToText(this)
             ?.toString()
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
+
         uiStateFlow.update { it.copy(systemClipboardText = clipText) }
+        if (clipText == null) return
+
+        val now = System.currentTimeMillis()
+        val clipTimestamp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            desc?.timestamp ?: 0L
+        } else {
+            0L
+        }
+        if (!forceCapture && clipTimestamp > 0L && (now - clipTimestamp) >= CLIPBOARD_RECENT_EXPIRY_MILLIS) {
+            return
+        }
+
+        val signature = "${clipTimestamp}_${clipText.hashCode()}_${clipText.length}"
+        val captureTime = if (clipTimestamp > 0L && !forceCapture) clipTimestamp else now
+        serviceScope.launch {
+            repository.captureClipboardText(
+                text = clipText,
+                clipSignature = signature,
+                nowMillis = captureTime,
+                forceCapture = forceCapture,
+            )
+        }
     }
 
     private fun performKeyFeedback() {
@@ -605,7 +673,8 @@ class LipiInputMethodService :
         }
         if (panel != KeyboardPanel.KEYS) {
             commitPendingPhoneticBuffer()
-            refreshClipboardSnippet()
+            captureSystemClipboard(forceCapture = false)
+            handlePruneExpiredClipboard()
         }
         uiStateFlow.update { it.copy(activePanel = panel, infoHintChip = null) }
     }
@@ -962,7 +1031,33 @@ class LipiInputMethodService :
     private fun handleSnippetTap(text: String) {
         performKeyFeedback()
         currentInputConnection?.commitText(text, 1)
-        uiStateFlow.update { it.copy(activePanel = KeyboardPanel.KEYS) }
+    }
+
+    private fun handleToggleClipboardPin(entryId: String) {
+        performKeyFeedback()
+        serviceScope.launch {
+            repository.toggleClipboardPin(entryId, System.currentTimeMillis())
+        }
+    }
+
+    private fun handleDeleteClipboardEntry(entryId: String) {
+        performKeyFeedback()
+        serviceScope.launch {
+            repository.removeClipboardEntry(entryId, System.currentTimeMillis())
+        }
+    }
+
+    private fun handleClearRecentClipboard() {
+        performKeyFeedback()
+        serviceScope.launch {
+            repository.clearRecentClipboardEntries(System.currentTimeMillis())
+        }
+    }
+
+    private fun handlePruneExpiredClipboard() {
+        serviceScope.launch {
+            repository.pruneExpiredClipboardEntries(System.currentTimeMillis())
+        }
     }
 
     private fun handleEditAction(action: TextEditAction) {
@@ -970,8 +1065,20 @@ class LipiInputMethodService :
         val ic = currentInputConnection ?: return
         when (action) {
             TextEditAction.SELECT_ALL -> ic.performContextMenuAction(android.R.id.selectAll)
-            TextEditAction.COPY -> ic.performContextMenuAction(android.R.id.copy)
-            TextEditAction.CUT -> ic.performContextMenuAction(android.R.id.cut)
+            TextEditAction.COPY -> {
+                ic.performContextMenuAction(android.R.id.copy)
+                serviceScope.launch {
+                    delay(120)
+                    captureSystemClipboard(forceCapture = true)
+                }
+            }
+            TextEditAction.CUT -> {
+                ic.performContextMenuAction(android.R.id.cut)
+                serviceScope.launch {
+                    delay(120)
+                    captureSystemClipboard(forceCapture = true)
+                }
+            }
             TextEditAction.PASTE -> ic.performContextMenuAction(android.R.id.paste)
             TextEditAction.LEFT -> {
                 ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT))

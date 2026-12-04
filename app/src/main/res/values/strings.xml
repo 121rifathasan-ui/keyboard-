@@ -46,4 +46,7 @@
     <string name="cd_number_row">Toggle number row</string>
     <string name="cd_languages_shortcut">Open languages</string>
     <string name="cd_themes">Open themes</string>
+    <string name="cd_pin_clip">Pin copied text</string>
+    <string name="cd_unpin_clip">Unpin saved text</string>
+    <string name="cd_delete_clip">Delete clipboard item</string>
 </resources>

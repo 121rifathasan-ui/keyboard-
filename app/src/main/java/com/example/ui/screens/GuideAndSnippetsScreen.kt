@@ -16,15 +16,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -32,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -70,8 +76,10 @@ fun GuideAndSnippetsScreen(
     onNewSnippetInputChange: (String) -> Unit,
     onAddSnippet: () -> Unit,
     onRemoveSnippet: (String) -> Unit,
+    onOpenPrivacyPolicy: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val convertedSandbox = remember(sandboxInput) {
         sandboxInput.split(" ").joinToString(" ") { token ->
             if (token.isEmpty()) "" else SuggestionEngine.getPhoneticPrimaryAndSuggestions(token).first
@@ -285,6 +293,75 @@ fun GuideAndSnippetsScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Developer & Privacy Policy Card
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = CardDefaults.outlinedCardBorder(),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "Developer & Privacy Policy",
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    Text(
+                        text = "${PrivacyPolicyConstants.APP_TITLE} • ${PrivacyPolicyConstants.LAST_UPDATED}\nDeveloper: ${PrivacyPolicyConstants.DEVELOPER_NAME}\nEmail: ${PrivacyPolicyConstants.DEVELOPER_EMAIL}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        FilledTonalButton(
+                            onClick = onOpenPrivacyPolicy,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("guide_privacy_policy_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PrivacyTip,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Privacy Policy")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                PrivacyPolicyConstants.openUrl(
+                                    context,
+                                    PrivacyPolicyConstants.PRIVACY_POLICY_URL,
+                                )
+                            },
+                            modifier = Modifier.testTag("guide_privacy_web_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                contentDescription = "Open Privacy Policy website",
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { PrivacyPolicyConstants.sendContactEmail(context) },
+                            modifier = Modifier.testTag("guide_privacy_email_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Email,
+                                contentDescription = "Email Developer",
+                                modifier = Modifier.size(16.dp),
+                            )
                         }
                     }
                 }

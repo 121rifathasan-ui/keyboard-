@@ -23,6 +23,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.automirrored.rounded.KeyboardReturn
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.PlayCircleOutline
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -59,6 +61,9 @@ import com.example.ui.theme.DisplayFontFamily
 fun CustomizeScreen(
     preferences: KeyboardPreferences,
     viewModel: LipiViewModel,
+    onThemeChanged: () -> Unit = {},
+    onLayoutOptionChanged: () -> Unit = {},
+    onWatchRewardedAd: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val themeRows = KeyboardThemeId.entries.chunked(2)
@@ -79,11 +84,44 @@ fun CustomizeScreen(
         }
 
         item {
-            Text(
-                text = "কালার ও প্রিমিয়াম থিম (${KeyboardThemeId.entries.size})",
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(top = 4.dp),
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "কালার ও প্রিমিয়াম থিম (${KeyboardThemeId.entries.size})",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                Surface(
+                    onClick = onWatchRewardedAd,
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier.testTag("customize_rewarded_ad_button"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayCircleOutline,
+                            contentDescription = "Watch rewarded video ad",
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = "ভিডিও অ্যাড",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
         }
 
         items(themeRows) { rowThemes ->
@@ -95,12 +133,56 @@ fun CustomizeScreen(
                     ThemeOptionCard(
                         theme = theme,
                         selected = preferences.themeId == theme,
-                        onClick = { viewModel.setTheme(theme) },
+                        onClick = {
+                            viewModel.setTheme(theme)
+                            onThemeChanged()
+                        },
                         modifier = Modifier.weight(1f),
                     )
                 }
                 if (rowThemes.size == 1) {
                     Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+
+        item {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "রিওয়ার্ডেড ভিডিও অ্যাড",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        Text(
+                            text = "সব প্রিমিয়াম থিম সাপোর্ট করতে একটি ছোট ভিডিও অ্যাড দেখুন।",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+                        )
+                    }
+                    Button(
+                        onClick = onWatchRewardedAd,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayCircleOutline,
+                            contentDescription = "Watch rewarded video ad",
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text("দেখুন")
+                    }
                 }
             }
         }
@@ -131,7 +213,10 @@ fun CustomizeScreen(
                         SpaceSwipeAction.entries.forEachIndexed { index, action ->
                             SegmentedButton(
                                 selected = preferences.spaceSwipeAction == action,
-                                onClick = { viewModel.setSpaceSwipeAction(action) },
+                                onClick = {
+                                    viewModel.setSpaceSwipeAction(action)
+                                    onLayoutOptionChanged()
+                                },
                                 shape = SegmentedButtonDefaults.itemShape(
                                     index = index,
                                     count = SpaceSwipeAction.entries.size,
@@ -150,7 +235,10 @@ fun CustomizeScreen(
                         KeyboardHeightPreset.entries.forEachIndexed { index, preset ->
                             SegmentedButton(
                                 selected = preferences.heightPreset == preset,
-                                onClick = { viewModel.setHeightPreset(preset) },
+                                onClick = {
+                                    viewModel.setHeightPreset(preset)
+                                    onLayoutOptionChanged()
+                                },
                                 shape = SegmentedButtonDefaults.itemShape(
                                     index = index,
                                     count = KeyboardHeightPreset.entries.size,

@@ -196,5 +196,101 @@ class BanglaPhoneticEngineTest {
         assertTrue(suggestions.contains("একদম"))
         assertTrue(suggestions.contains("একদিন"))
     }
+
+    @Test
+    fun emojiCatalogProvidesFullCategorizedUnicodeSetAndSearch() {
+        val sections = com.example.ime.engine.EmojiCatalog.allSectionsWithoutRecent
+        assertEquals(8, sections.size)
+        assertTrue(sections.all { it.emojis.isNotEmpty() })
+        assertTrue(com.example.ime.engine.EmojiCatalog.totalEmojiCount >= 1000)
+
+        val flags = com.example.ime.engine.EmojiCatalog.flags
+        assertTrue(flags.size >= 250)
+        assertTrue(flags.contains("🇧🇩"))
+        assertTrue(flags.contains("🇵🇸"))
+        assertTrue(flags.contains("🇺🇸"))
+
+        assertTrue(com.example.ime.engine.EmojiCatalog.kaomojiList.isNotEmpty())
+        assertTrue(com.example.ime.engine.EmojiCatalog.search("love").isNotEmpty())
+        assertTrue(com.example.ime.engine.EmojiCatalog.search("বাংলাদেশ").contains("🇧🇩"))
+
+        val asciiLetterRegex = Regex("[a-zA-Z]")
+        sections.forEach { section ->
+            section.emojis.forEach { emoji ->
+                assertFalse("Unexpected ASCII token in emoji section ${section.id}: $emoji", asciiLetterRegex.containsMatchIn(emoji))
+            }
+        }
+    }
+
+    @Test
+    fun clipboardHistoryAccumulatesExpiresAfter30MinAndPreservesPinned() {
+        val t0 = 1_700_000_000_000L
+        var entries = emptyList<com.example.data.ClipboardEntry>()
+
+        // Copy multiple items consecutively -> all accumulate
+        entries = com.example.data.ClipboardHistoryHelper.addCopiedText(entries, "কুয়াকাটা", t0)
+        entries = com.example.data.ClipboardHistoryHelper.addCopiedText(entries, "Cloud name: glj9vuvm", t0 + 1_000L)
+        entries = com.example.data.ClipboardHistoryHelper.addCopiedText(entries, "একসাথে\nদ্বিতীয় লাইন | ; \\ 😅", t0 + 2_000L)
+
+        assertEquals(3, entries.size)
+        assertFalse(entries.any { it.isPinned })
+
+        // Pin "কুয়াকাটা"
+        val kuakataId = entries.first { it.text == "কুয়াকাটা" }.id
+        entries = com.example.data.ClipboardHistoryHelper.togglePin(entries, kuakataId, t0 + 3_000L)
+        assertTrue(entries.first { it.id == kuakataId }.isPinned)
+
+        // At 29 minutes: recent unpinned items are still present
+        val at29Min = t0 + (29L * 60L * 1000L)
+        val stillActive = com.example.data.ClipboardHistoryHelper.pruneExpired(entries, at29Min)
+        assertEquals(3, stillActive.size)
+
+        // After 30 minutes + 5 seconds: unpinned items auto-delete, pinned "কুয়াকাটা" stays
+        val after30Min = t0 + com.example.data.CLIPBOARD_RECENT_EXPIRY_MILLIS + 5_000L
+        val pruned = com.example.data.ClipboardHistoryHelper.pruneExpired(entries, after30Min)
+        assertEquals(1, pruned.size)
+        assertEquals("কুয়াকাটা", pruned.single().text)
+        assertTrue(pruned.single().isPinned)
+
+        // Codec round-trip preserves special characters & newlines
+        val encoded = com.example.data.ClipboardHistoryCodec.encode(entries)
+        val decoded = com.example.data.ClipboardHistoryCodec.decode(encoded)
+        assertEquals(entries, decoded)
+
+        // Pinned item is only deleted when user removes it explicitly
+        val afterDelete = com.example.data.ClipboardHistoryHelper.removeEntry(pruned, kuakataId)
+        assertTrue(afterDelete.isEmpty())
+    }
+
+    @Test
+    fun unityAdConfigMatchesRequestedIdentifiers() {
+        assertEquals("800487440", com.example.ads.UnityAdConfig.GAME_ID)
+        assertEquals("BP_Banner_Android", com.example.ads.UnityAdConfig.BANNER_AD_UNIT)
+        assertEquals("BP_Interstitial_Android", com.example.ads.UnityAdConfig.INTERSTITIAL_AD_UNIT)
+        assertEquals("BP_Rewarded_Android", com.example.ads.UnityAdConfig.REWARDED_AD_UNIT)
+    }
+
+    @Test
+    fun privacyPolicyConstantsMatchDeveloperAndPlayStoreDetails() {
+        assertEquals(11, com.example.ui.screens.PrivacyPolicyConstants.sections.size)
+        assertEquals("Lipi Keyboard", com.example.ui.screens.PrivacyPolicyConstants.APP_TITLE)
+        assertEquals("Last Updated: December 4, 2026", com.example.ui.screens.PrivacyPolicyConstants.LAST_UPDATED)
+        assertEquals("H M Eyasin Howlader", com.example.ui.screens.PrivacyPolicyConstants.DEVELOPER_NAME)
+        assertEquals("mdeyasinhowlader2255@gmail.com", com.example.ui.screens.PrivacyPolicyConstants.DEVELOPER_EMAIL)
+        assertEquals(
+            "https://lipikeyboard.blogspot.com/p/privacy-policy_01730534744.html",
+            com.example.ui.screens.PrivacyPolicyConstants.PRIVACY_POLICY_URL,
+        )
+        assertEquals(
+            "https://unity.com/legal/privacy-policy",
+            com.example.ui.screens.PrivacyPolicyConstants.UNITY_PRIVACY_POLICY_URL,
+        )
+        assertTrue(
+            com.example.ui.screens.PrivacyPolicyConstants.sections.any { section ->
+                section.title == "5. Third-Party Services & SDKs" &&
+                    section.paragraphs.any { it.contains("Unity Ads") }
+            }
+        )
+    }
 }
 

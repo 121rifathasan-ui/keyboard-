@@ -5,6 +5,7 @@ import android.view.inputmethod.EditorInfo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.example.ime.LipiInputMethodService
@@ -47,6 +48,19 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("nav_guide").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("phonetic_sandbox_input").assertIsDisplayed()
+    }
+
+    @Test
+    fun privacyPolicyScreenOpensAndNavigatesBack() {
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hero_privacy_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("privacy_policy_screen").assertIsDisplayed()
+        composeRule.onNodeWithText("1. Introduction").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("privacy_policy_back_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("enable_keyboard_button").assertIsDisplayed()
     }
 
     @Test

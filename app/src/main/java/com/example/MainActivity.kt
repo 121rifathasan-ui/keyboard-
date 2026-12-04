@@ -1,6 +1,7 @@
 package com.example
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -12,10 +13,12 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
@@ -35,6 +38,8 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,12 +62,16 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ads.UnityAdManager
+import com.example.ads.UnityBannerAdBar
 import com.example.ui.LipiViewModel
 import com.example.ui.screens.CustomizeScreen
 import com.example.ui.screens.GuideAndSnippetsScreen
 import com.example.ui.screens.LanguagesScreen
+import com.example.ui.screens.PrivacyPolicyScreen
 import com.example.ui.screens.SetupAndTestScreen
 import com.example.ui.theme.LipiKeyboardTheme
+import kotlinx.coroutines.launch
 
 private enum class AppTab(
     val key: String,
@@ -109,6 +119,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        UnityAdManager.requestLaunchInterstitial(this)
         consumeIntentExtras(intent)
         setContent {
             LipiKeyboardTheme {
@@ -123,6 +134,16 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        UnityAdManager.attachActivity(this)
+    }
+
+    override fun onDestroy() {
+        UnityAdManager.detachActivity(this)
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -161,13 +182,33 @@ private fun LipiCompanionApp(
     viewModel: LipiViewModel = viewModel(),
 ) {
     val context = LocalContext.current
+    val activity = context as? Activity
+    val coroutineScope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     var currentTab by rememberSaveable { mutableStateOf(AppTab.SETUP) }
+    var showPrivacyPolicy by rememberSaveable { mutableStateOf(false) }
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val imeStatus by viewModel.imeStatus.collectAsStateWithLifecycle()
     val testPadText by viewModel.testPadText.collectAsStateWithLifecycle()
     val sandboxInput by viewModel.phoneticSandboxInput.collectAsStateWithLifecycle()
     val newSnippetInput by viewModel.newSnippetInput.collectAsStateWithLifecycle()
     val languageSearchQuery by viewModel.languageSearchQuery.collectAsStateWithLifecycle()
+
+    val showRewardedSupportAd: () -> Unit = {
+        UnityAdManager.showRewarded(
+            activity = activity,
+            onRewardEarned = {
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar("ধন্যবাদ! রিওয়ার্ড ভিডিও দেখা সম্পন্ন হয়েছে ✓")
+                }
+            },
+            onUnavailable = {
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar("অ্যাড লোড হচ্ছে, একটু পর আবার চেষ্টা করুন।")
+                }
+            },
+        )
+    }
 
     var hasMicPermission by remember {
         mutableStateOf(
@@ -204,8 +245,17 @@ private fun LipiCompanionApp(
         ) == PackageManager.PERMISSION_GRANTED
     }
 
-    BackHandler(enabled = currentTab != AppTab.SETUP) {
-        currentTab = AppTab.SETUP
+    BackHandler(enabled = showPrivacyPolicy || currentTab != AppTab.SETUP) {
+        if (showPrivacyPolicy) {
+            showPrivacyPolicy = false
+        } else {
+            currentTab = AppTab.SETUP
+        }
+    }
+
+    if (showPrivacyPolicy) {
+        PrivacyPolicyScreen(onBack = { showPrivacyPolicy = false })
+        return
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -215,23 +265,35 @@ private fun LipiCompanionApp(
             modifier = Modifier.fillMaxSize(),
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
-                if (!useRail) {
-                    NavigationBar {
-                        AppTab.entries.forEach { tab ->
-                            val selected = currentTab == tab
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { currentTab = tab },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = stringResource(tab.labelRes),
-                                    )
-                                },
-                                label = { Text(stringResource(tab.labelRes)) },
-                                modifier = Modifier.testTag(tab.testTag),
-                            )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    UnityBannerAdBar()
+                    if (!useRail) {
+                        NavigationBar {
+                            AppTab.entries.forEach { tab ->
+                                val selected = currentTab == tab
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = {
+                                        if (currentTab != tab && (tab == AppTab.CUSTOMIZE || tab == AppTab.GUIDE)) {
+                                            UnityAdManager.showInterstitial(
+                                                activity = activity,
+                                                respectPassiveCooldown = true,
+                                            )
+                                        }
+                                        currentTab = tab
+                                    },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                            contentDescription = stringResource(tab.labelRes),
+                                        )
+                                    },
+                                    label = { Text(stringResource(tab.labelRes)) },
+                                    modifier = Modifier.testTag(tab.testTag),
+                                )
+                            }
                         }
                     }
                 }
@@ -251,7 +313,15 @@ private fun LipiCompanionApp(
                             val selected = currentTab == tab
                             NavigationRailItem(
                                 selected = selected,
-                                onClick = { currentTab = tab },
+                                onClick = {
+                                    if (currentTab != tab && (tab == AppTab.CUSTOMIZE || tab == AppTab.GUIDE)) {
+                                        UnityAdManager.showInterstitial(
+                                            activity = activity,
+                                            respectPassiveCooldown = true,
+                                        )
+                                    }
+                                    currentTab = tab
+                                },
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
@@ -288,20 +358,47 @@ private fun LipiCompanionApp(
                                     micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                 }
                             },
+                            onWatchRewardedAd = showRewardedSupportAd,
+                            onOpenPrivacyPolicy = { showPrivacyPolicy = true },
                             modifier = contentModifier,
                         )
                         AppTab.LANGUAGES -> LanguagesScreen(
                             preferences = preferences,
                             searchQuery = languageSearchQuery,
                             onSearchQueryChange = viewModel::updateLanguageSearchQuery,
-                            onAddLanguage = viewModel::addLanguage,
-                            onRemoveLanguage = viewModel::removeLanguage,
+                            onAddLanguage = { langId ->
+                                viewModel.addLanguage(langId)
+                                UnityAdManager.showInterstitial(
+                                    activity = activity,
+                                    respectPassiveCooldown = false,
+                                )
+                            },
+                            onRemoveLanguage = { langId ->
+                                viewModel.removeLanguage(langId)
+                                UnityAdManager.showInterstitial(
+                                    activity = activity,
+                                    respectPassiveCooldown = false,
+                                )
+                            },
                             onSetActiveLanguage = viewModel::setActiveLanguage,
                             modifier = contentModifier,
                         )
                         AppTab.CUSTOMIZE -> CustomizeScreen(
                             preferences = preferences,
                             viewModel = viewModel,
+                            onThemeChanged = {
+                                UnityAdManager.showInterstitial(
+                                    activity = activity,
+                                    respectPassiveCooldown = false,
+                                )
+                            },
+                            onLayoutOptionChanged = {
+                                UnityAdManager.showInterstitial(
+                                    activity = activity,
+                                    respectPassiveCooldown = true,
+                                )
+                            },
+                            onWatchRewardedAd = showRewardedSupportAd,
                             modifier = contentModifier,
                         )
                         AppTab.GUIDE -> GuideAndSnippetsScreen(
@@ -310,8 +407,21 @@ private fun LipiCompanionApp(
                             newSnippetInput = newSnippetInput,
                             onSandboxInputChange = viewModel::updatePhoneticSandbox,
                             onNewSnippetInputChange = viewModel::updateNewSnippetInput,
-                            onAddSnippet = viewModel::addSnippet,
-                            onRemoveSnippet = viewModel::removeSnippet,
+                            onAddSnippet = {
+                                viewModel.addSnippet()
+                                UnityAdManager.showInterstitial(
+                                    activity = activity,
+                                    respectPassiveCooldown = true,
+                                )
+                            },
+                            onRemoveSnippet = { snippet ->
+                                viewModel.removeSnippet(snippet)
+                                UnityAdManager.showInterstitial(
+                                    activity = activity,
+                                    respectPassiveCooldown = true,
+                                )
+                            },
+                            onOpenPrivacyPolicy = { showPrivacyPolicy = true },
                             modifier = contentModifier,
                         )
                     }

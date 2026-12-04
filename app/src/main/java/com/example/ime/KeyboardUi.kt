@@ -10,15 +10,18 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -32,13 +35,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -46,28 +53,39 @@ import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.automirrored.rounded.KeyboardReturn
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Cake
+import androidx.compose.material.icons.rounded.ChangeHistory
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Done
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.KeyboardCapslock
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.LocalFlorist
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Mood
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pin
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.SentimentSatisfiedAlt
+import androidx.compose.material.icons.rounded.SportsBasketball
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -78,6 +96,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -91,6 +110,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -104,18 +124,25 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.CLIPBOARD_RECENT_EXPIRY_MILLIS
+import com.example.data.ClipboardEntry
 import com.example.data.KeyboardPalette
 import com.example.data.KeyboardPreferences
 import com.example.data.KeyboardScriptLayout
 import com.example.data.SpaceSwipeAction
 import com.example.data.WorldLanguage
 import com.example.data.WorldLanguages
+import com.example.ime.engine.EmojiCatalog
+import com.example.ime.engine.EmojiCategoryId
+import com.example.ime.engine.EmojiSection
 import com.example.ime.engine.KeyAction
 import com.example.ime.engine.KeySpec
 import com.example.ime.engine.KeyboardLayouts
@@ -214,6 +241,10 @@ fun LipiKeyboardRoot(
     onGrantMicPermission: () -> Unit,
     onEmojiTap: (String) -> Unit,
     onSnippetTap: (String) -> Unit,
+    onToggleClipboardPin: (String) -> Unit = {},
+    onDeleteClipboardEntry: (String) -> Unit = {},
+    onClearRecentClipboard: () -> Unit = {},
+    onPruneExpiredClipboard: () -> Unit = {},
     onEditAction: (TextEditAction) -> Unit,
     onOpenLanguagesInApp: () -> Unit,
     onOpenThemesInApp: () -> Unit,
@@ -483,9 +514,13 @@ fun LipiKeyboardRoot(
                     KeyboardPanel.CLIPBOARD -> {
                         ClipboardPanel(
                             palette = palette,
-                            systemClipboardText = uiState.systemClipboardText,
-                            snippets = preferences.pinnedSnippets,
-                            onSnippetTap = onSnippetTap,
+                            clipboardEntries = preferences.clipboardEntries,
+                            onPasteClip = onSnippetTap,
+                            onTogglePin = onToggleClipboardPin,
+                            onDeleteEntry = onDeleteClipboardEntry,
+                            onClearRecent = onClearRecentClipboard,
+                            onPruneExpired = onPruneExpiredClipboard,
+                            onBackspaceStep = onBackspaceStep,
                             onBackToKeys = { onPanelChange(KeyboardPanel.KEYS) },
                         )
                     }
@@ -1507,28 +1542,602 @@ private fun EmojiPickerPanel(
     onBackspaceStep: () -> Unit,
     onBackToKeys: () -> Unit,
 ) {
-    var selectedCategory by remember { mutableIntStateOf(0) }
-    val categories = remember(recentEmojis) {
-        listOf("🕒" to recentEmojis) + KeyboardLayouts.emojiCategories
+    val sections = remember(recentEmojis) {
+        val recentSection = if (recentEmojis.isNotEmpty()) {
+            listOf(EmojiSection(EmojiCategoryId.RECENT, recentEmojis))
+        } else {
+            emptyList()
+        }
+        recentSection + EmojiCatalog.allSectionsWithoutRecent
     }
-    val emojis = categories.getOrNull(selectedCategory)?.second ?: recentEmojis
+
+    val sectionStartIndices = remember(sections) {
+        var cursor = 0
+        buildMap {
+            sections.forEach { section ->
+                put(section.id, cursor)
+                cursor += 1 + section.emojis.size
+            }
+        }
+    }
+
+    val categoryTabs: List<Pair<EmojiCategoryId, ImageVector>> = remember {
+        listOf(
+            EmojiCategoryId.RECENT to Icons.Rounded.Schedule,
+            EmojiCategoryId.SMILEYS_PEOPLE to Icons.Rounded.SentimentSatisfiedAlt,
+            EmojiCategoryId.ANIMALS_NATURE to Icons.Rounded.LocalFlorist,
+            EmojiCategoryId.FOOD_DRINK to Icons.Rounded.Cake,
+            EmojiCategoryId.ACTIVITIES to Icons.Rounded.SportsBasketball,
+            EmojiCategoryId.TRAVEL_PLACES to Icons.Rounded.DirectionsCar,
+            EmojiCategoryId.OBJECTS to Icons.Rounded.WorkspacePremium,
+            EmojiCategoryId.SYMBOLS to Icons.Rounded.ChangeHistory,
+            EmojiCategoryId.FLAGS to Icons.Rounded.Flag,
+        )
+    }
+
+    val gridState = rememberLazyGridState()
+    val coroutineScope = rememberCoroutineScope()
+    var isSearchOpen by remember { mutableStateOf(false) }
+    var selectedSearchGroupIdx by remember { mutableIntStateOf(0) }
+    var isKaomojiMode by remember { mutableStateOf(false) }
+    val currentBackspaceStep by rememberUpdatedState(onBackspaceStep)
+
+    val activeCategoryId by remember(sectionStartIndices) {
+        derivedStateOf {
+            val firstIdx = gridState.firstVisibleItemIndex
+            var current = sections.firstOrNull()?.id ?: EmojiCategoryId.SMILEYS_PEOPLE
+            for ((catId, startIdx) in sectionStartIndices) {
+                if (firstIdx >= startIdx) {
+                    current = catId
+                } else {
+                    break
+                }
+            }
+            current
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(224.dp)
-            .padding(horizontal = 6.dp, vertical = 6.dp),
+            .height(292.dp)
+            .padding(horizontal = 4.dp, vertical = 4.dp)
+            .testTag("emoji_picker_panel"),
     ) {
+        // 10-icon top category bar matching Redmi/Ridmik emoji picker
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(38.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(36.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable {
+                        isSearchOpen = !isSearchOpen
+                        isKaomojiMode = false
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = "Search emojis",
+                    tint = if (isSearchOpen) palette.accentKeyBackground else palette.toolbarIconTint,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+
+            categoryTabs.forEach { (catId, iconVec) ->
+                val isSelected = !isSearchOpen && !isKaomojiMode && activeCategoryId == catId
+                val targetIndex = sectionStartIndices[catId] ?: 0
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            isSearchOpen = false
+                            isKaomojiMode = false
+                            coroutineScope.launch {
+                                gridState.scrollToItem(targetIndex)
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = iconVec,
+                        contentDescription = catId.titleEn,
+                        tint = if (isSelected) palette.accentKeyBackground else palette.toolbarIconTint.copy(alpha = 0.72f),
+                        modifier = Modifier.size(20.dp),
+                    )
+                    if (isSelected) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(horizontal = 6.dp)
+                                .fillMaxWidth()
+                                .height(2.dp)
+                                .background(palette.accentKeyBackground, RoundedCornerShape(1.dp)),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (isSearchOpen) {
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                contentPadding = PaddingValues(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(EmojiCatalog.searchGroups.size) { idx ->
+                    val group = EmojiCatalog.searchGroups[idx]
+                    val selected = selectedSearchGroupIdx == idx
+                    Surface(
+                        onClick = { selectedSearchGroupIdx = idx },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selected) palette.accentKeyBackground else palette.keyBackground,
+                        modifier = Modifier.height(30.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = group.label,
+                                color = if (selected) palette.onAccentKey else palette.keyText,
+                                fontFamily = BanglaBodyFontFamily,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Scrollable emoji / kaomoji grid
+        BoxWithConstraints(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) {
+            val columnCount = if (maxWidth >= 540.dp) 12 else 9
+
+            if (isKaomojiMode) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(EmojiCatalog.kaomojiList) { kaomoji ->
+                        Surface(
+                            onClick = { onEmojiTap(kaomoji) },
+                            shape = RoundedCornerShape(8.dp),
+                            color = palette.keyBackground.copy(alpha = 0.65f),
+                            modifier = Modifier.height(40.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = kaomoji,
+                                    color = palette.keyText,
+                                    fontSize = 14.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            } else if (isSearchOpen) {
+                val searchEmojis = EmojiCatalog.searchGroups.getOrNull(selectedSearchGroupIdx)?.emojis.orEmpty()
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(columnCount),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    items(searchEmojis) { emoji ->
+                        Box(
+                            modifier = Modifier
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onEmojiTap(emoji) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(text = emoji, fontSize = 24.sp)
+                        }
+                    }
+                }
+            } else {
+                LazyVerticalGrid(
+                    state = gridState,
+                    columns = GridCells.Fixed(columnCount),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    sections.forEach { section ->
+                        item(
+                            key = "header_${section.id.name}",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
+                            Text(
+                                text = "${section.id.titleBn} • ${section.id.titleEn} (${section.emojis.size})",
+                                color = palette.keyHintText,
+                                fontFamily = BanglaBodyFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(start = 6.dp, top = 6.dp, bottom = 2.dp),
+                            )
+                        }
+                        items(
+                            items = section.emojis,
+                            key = { emoji -> "${section.id.name}_$emoji" },
+                        ) { emoji ->
+                            Box(
+                                modifier = Modifier
+                                    .height(38.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onEmojiTap(emoji) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(text = emoji, fontSize = 24.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Bottom control bar matching reference screenshots: [ABC]   [😊]  [Kaomoji]   [⌫]
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(38.dp)
+                .padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onBackToKeys)
+                    .padding(horizontal = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "ABC",
+                    color = palette.toolbarIconTint,
+                    fontFamily = DisplayFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                )
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(if (!isKaomojiMode) palette.keyBackground.copy(alpha = 0.55f) else Color.Transparent)
+                        .clickable {
+                            isKaomojiMode = false
+                            isSearchOpen = false
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SentimentSatisfiedAlt,
+                        contentDescription = "Emojis",
+                        tint = if (!isKaomojiMode) palette.accentKeyBackground else palette.toolbarIconTint,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(if (isKaomojiMode) palette.keyBackground.copy(alpha = 0.55f) else Color.Transparent)
+                        .clickable {
+                            isKaomojiMode = true
+                            isSearchOpen = false
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Mood,
+                        contentDescription = "Kaomoji text faces",
+                        tint = if (isKaomojiMode) palette.accentKeyBackground else palette.toolbarIconTint,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(width = 44.dp, height = 34.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(palette.modifierKeyBackground)
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val repeatJob = coroutineScope.launch {
+                                currentBackspaceStep()
+                                delay(340)
+                                while (true) {
+                                    currentBackspaceStep()
+                                    delay(60)
+                                }
+                            }
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Main)
+                                    val change = event.changes.firstOrNull { it.id == down.id }
+                                    if (change == null || !change.pressed) break
+                                }
+                            } finally {
+                                repeatJob.cancel()
+                            }
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.Backspace,
+                    contentDescription = stringResource(R.string.cd_backspace),
+                    tint = palette.onModifierKey,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClipboardPanel(
+    palette: KeyboardPalette,
+    clipboardEntries: List<ClipboardEntry>,
+    onPasteClip: (String) -> Unit,
+    onTogglePin: (String) -> Unit,
+    onDeleteEntry: (String) -> Unit,
+    onClearRecent: () -> Unit,
+    onPruneExpired: () -> Unit,
+    onBackspaceStep: () -> Unit,
+    onBackToKeys: () -> Unit,
+) {
+    var isManageMode by remember { mutableStateOf(false) }
+    var selectedCardId by remember { mutableStateOf<String?>(null) }
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    val coroutineScope = rememberCoroutineScope()
+    val currentBackspaceStep by rememberUpdatedState(onBackspaceStep)
+
+    LaunchedEffect(Unit) {
+        onPruneExpired()
+        while (true) {
+            delay(15_000L)
+            nowMillis = System.currentTimeMillis()
+            onPruneExpired()
+        }
+    }
+
+    val recentEntries = remember(clipboardEntries, nowMillis) {
+        clipboardEntries.filter { entry ->
+            !entry.isPinned && (nowMillis - entry.createdAtMillis) < CLIPBOARD_RECENT_EXPIRY_MILLIS
+        }
+    }
+    val pinnedEntries = remember(clipboardEntries) {
+        clipboardEntries.filter { it.isPinned }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(292.dp)
+            .background(palette.boardBackground)
+            .testTag("clipboard_panel"),
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+        ) {
+            // Top header: সাম্প্রতিক + পরিচালনা করুন
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "সাম্প্রতিক",
+                    color = palette.keyText,
+                    fontFamily = BanglaBodyFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (isManageMode && recentEntries.isNotEmpty()) {
+                        Surface(
+                            onClick = {
+                                onClearRecent()
+                                selectedCardId = null
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFFE53935).copy(alpha = 0.14f),
+                        ) {
+                            Text(
+                                text = "সব মুছুন",
+                                color = Color(0xFFD32F2F),
+                                fontFamily = BanglaBodyFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = if (isManageMode) "সম্পন্ন" else "পরিচালনা করুন",
+                        color = if (isManageMode) palette.accentKeyBackground else palette.keyText,
+                        fontFamily = BanglaBodyFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                isManageMode = !isManageMode
+                                selectedCardId = null
+                            }
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                            .testTag("clipboard_manage_button"),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            if (recentEntries.isNotEmpty()) {
+                StaggeredTwoColumnClipboardGrid(
+                    entries = recentEntries,
+                    isPinnedSection = false,
+                    isManageMode = isManageMode,
+                    selectedCardId = selectedCardId,
+                    palette = palette,
+                    onCardTap = { entry ->
+                        if (isManageMode) {
+                            selectedCardId = if (selectedCardId == entry.id) null else entry.id
+                        } else {
+                            selectedCardId = null
+                            onPasteClip(entry.text)
+                        }
+                    },
+                    onCardLongPress = { entry ->
+                        selectedCardId = if (selectedCardId == entry.id) null else entry.id
+                    },
+                    onTogglePin = { entry ->
+                        selectedCardId = null
+                        onTogglePin(entry.id)
+                    },
+                    onDelete = { entry ->
+                        selectedCardId = null
+                        onDeleteEntry(entry.id)
+                    },
+                )
+            } else {
+                Text(
+                    text = "কোনো সাম্প্রতিক কপি নেই — কপি করলে সব লেখা এখানে জমা হবে",
+                    color = palette.keyHintText,
+                    fontFamily = BanglaBodyFontFamily,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+                )
+            }
+
+            // 30-minute expiry notice matching screenshot style
+            Text(
+                text = "সাম্প্রতিক কপি করা লেখাগুলো ৩০ মিনিট পর মুছে যাবে। সংরক্ষণ করে রাখতে পিন করুন!",
+                color = palette.keyHintText,
+                fontFamily = BanglaBodyFontFamily,
+                fontStyle = FontStyle.Italic,
+                fontSize = 11.5.sp,
+                lineHeight = 16.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 10.dp),
+            )
+
+            // Pinned section header: শীর্ষে
+            Text(
+                text = "শীর্ষে",
+                color = palette.keyText,
+                fontFamily = BanglaBodyFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+                modifier = Modifier.padding(start = 2.dp, bottom = 8.dp),
+            )
+
+            if (pinnedEntries.isNotEmpty()) {
+                StaggeredTwoColumnClipboardGrid(
+                    entries = pinnedEntries,
+                    isPinnedSection = true,
+                    isManageMode = isManageMode,
+                    selectedCardId = selectedCardId,
+                    palette = palette,
+                    onCardTap = { entry ->
+                        if (isManageMode) {
+                            selectedCardId = if (selectedCardId == entry.id) null else entry.id
+                        } else {
+                            selectedCardId = null
+                            onPasteClip(entry.text)
+                        }
+                    },
+                    onCardLongPress = { entry ->
+                        selectedCardId = if (selectedCardId == entry.id) null else entry.id
+                    },
+                    onTogglePin = { entry ->
+                        selectedCardId = null
+                        onTogglePin(entry.id)
+                    },
+                    onDelete = { entry ->
+                        selectedCardId = null
+                        onDeleteEntry(entry.id)
+                    },
+                )
+            } else {
+                Text(
+                    text = "পিন করা কোনো লেখা নেই",
+                    color = palette.keyHintText,
+                    fontFamily = BanglaBodyFontFamily,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                )
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+        }
+
+        // Bottom control bar matching Ridmik / EmojiPanel layout
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(40.dp)
+                .background(palette.toolbarBackground)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Surface(
                 onClick = onBackToKeys,
                 shape = RoundedCornerShape(8.dp),
                 color = palette.modifierKeyBackground,
-                modifier = Modifier.height(34.dp),
+                modifier = Modifier
+                    .height(32.dp)
+                    .testTag("clipboard_back_to_keys"),
             ) {
                 Box(
                     modifier = Modifier.padding(horizontal = 12.dp),
@@ -1544,168 +2153,237 @@ private fun EmojiPickerPanel(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                categories.forEachIndexed { idx, (iconChar, _) ->
-                    Surface(
-                        onClick = { selectedCategory = idx },
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (selectedCategory == idx) {
-                            palette.keyBackground
-                        } else {
-                            Color.Transparent
-                        },
-                        modifier = Modifier.size(36.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(text = iconChar, fontSize = 17.sp)
-                        }
-                    }
-                }
-            }
+            Text(
+                text = "ক্লিপবোর্ড • সাম্প্রতিক ${recentEntries.size} • শীর্ষে ${pinnedEntries.size}",
+                color = palette.keyHintText,
+                fontFamily = BanglaBodyFontFamily,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
 
-            IconButton(
-                onClick = onBackspaceStep,
-                modifier = Modifier.size(36.dp),
+            Box(
+                modifier = Modifier
+                    .size(width = 44.dp, height = 32.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(palette.modifierKeyBackground)
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val repeatJob = coroutineScope.launch {
+                                currentBackspaceStep()
+                                delay(340)
+                                while (true) {
+                                    currentBackspaceStep()
+                                    delay(60)
+                                }
+                            }
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Main)
+                                    val change = event.changes.firstOrNull { it.id == down.id }
+                                    if (change == null || !change.pressed) break
+                                }
+                            } finally {
+                                repeatJob.cancel()
+                            }
+                        }
+                    },
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.Backspace,
                     contentDescription = stringResource(R.string.cd_backspace),
-                    tint = palette.toolbarIconTint,
-                    modifier = Modifier.size(19.dp),
+                    tint = palette.onModifierKey,
+                    modifier = Modifier.size(18.dp),
                 )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 42.dp),
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            items(emojis) { emoji ->
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { onEmojiTap(emoji) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(text = emoji, fontSize = 23.sp)
-                }
             }
         }
     }
 }
 
 @Composable
-private fun ClipboardPanel(
+private fun StaggeredTwoColumnClipboardGrid(
+    entries: List<ClipboardEntry>,
+    isPinnedSection: Boolean,
+    isManageMode: Boolean,
+    selectedCardId: String?,
     palette: KeyboardPalette,
-    systemClipboardText: String?,
-    snippets: List<String>,
-    onSnippetTap: (String) -> Unit,
-    onBackToKeys: () -> Unit,
+    onCardTap: (ClipboardEntry) -> Unit,
+    onCardLongPress: (ClipboardEntry) -> Unit,
+    onTogglePin: (ClipboardEntry) -> Unit,
+    onDelete: (ClipboardEntry) -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(224.dp)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+    val (leftCol, rightCol) = remember(entries, isPinnedSection) {
+        val left = mutableListOf<ClipboardEntry>()
+        val right = mutableListOf<ClipboardEntry>()
+        var leftWeight = 0
+        var rightWeight = 0
+        entries.forEach { item ->
+            val lineBreaks = item.text.count { it == '\n' }
+            val estWeight = 2 + (item.text.length / 22) + lineBreaks
+            if (leftWeight <= rightWeight) {
+                left.add(item)
+                leftWeight += estWeight
+            } else {
+                right.add(item)
+                rightWeight += estWeight
+            }
+        }
+        left to right
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Top,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = "Clipboard & Quick Phrases",
-                color = palette.keyText,
-                fontFamily = DisplayFontFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
-            )
-            Surface(
-                onClick = onBackToKeys,
-                shape = RoundedCornerShape(8.dp),
-                color = palette.modifierKeyBackground,
-                modifier = Modifier.height(30.dp),
-            ) {
-                Box(
-                    modifier = Modifier.padding(horizontal = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "Back",
-                        color = palette.onModifierKey,
-                        fontFamily = DisplayFontFamily,
-                        fontSize = 12.sp,
-                    )
-                }
+            leftCol.forEach { entry ->
+                ClipboardItemCard(
+                    entry = entry,
+                    isPinnedSection = isPinnedSection,
+                    showManageControls = isManageMode || selectedCardId == entry.id,
+                    palette = palette,
+                    onTap = { onCardTap(entry) },
+                    onLongPress = { onCardLongPress(entry) },
+                    onTogglePin = { onTogglePin(entry) },
+                    onDelete = { onDelete(entry) },
+                )
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
-
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (!systemClipboardText.isNullOrBlank()) {
-                item {
-                    Surface(
-                        onClick = { onSnippetTap(systemClipboardText) },
-                        shape = RoundedCornerShape(10.dp),
-                        color = palette.keyBackground,
+            rightCol.forEach { entry ->
+                ClipboardItemCard(
+                    entry = entry,
+                    isPinnedSection = isPinnedSection,
+                    showManageControls = isManageMode || selectedCardId == entry.id,
+                    palette = palette,
+                    onTap = { onCardTap(entry) },
+                    onLongPress = { onCardLongPress(entry) },
+                    onTogglePin = { onTogglePin(entry) },
+                    onDelete = { onDelete(entry) },
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ClipboardItemCard(
+    entry: ClipboardEntry,
+    isPinnedSection: Boolean,
+    showManageControls: Boolean,
+    palette: KeyboardPalette,
+    onTap: () -> Unit,
+    onLongPress: () -> Unit,
+    onTogglePin: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val borderColor = when {
+        showManageControls -> palette.accentKeyBackground.copy(alpha = 0.75f)
+        palette.keyBorderColor != Color.Transparent -> palette.keyBorderColor
+        else -> Color.Transparent
+    }
+    val borderWidth = if (showManageControls) 1.2.dp else if (borderColor != Color.Transparent) 0.8.dp else 0.dp
+
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = palette.keyBackground,
+        shadowElevation = 1.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .then(
+                if (borderWidth > 0.dp) {
+                    Modifier.border(borderWidth, borderColor, RoundedCornerShape(10.dp))
+                } else {
+                    Modifier
+                }
+            )
+            .combinedClickable(
+                onClick = onTap,
+                onLongClick = onLongPress,
+            ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 11.dp, vertical = 10.dp),
+        ) {
+            if (!isPinnedSection || showManageControls) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .border(
-                                1.5.dp,
-                                palette.accentKeyBackground,
-                                RoundedCornerShape(10.dp),
-                            ),
-                    ) {
-                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                            Text(
-                                text = "COPIED CLIPBOARD",
-                                color = palette.accentKeyBackground,
-                                fontFamily = DisplayFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 10.sp,
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (entry.isPinned) {
+                                    palette.accentKeyBackground.copy(alpha = 0.18f)
+                                } else {
+                                    palette.keyHintText.copy(alpha = 0.18f)
+                                }
                             )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = systemClipboardText,
-                                color = palette.keyText,
-                                fontFamily = BanglaBodyFontFamily,
-                                fontSize = 14.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
+                            .clickable(onClick = onTogglePin)
+                            .testTag("clipboard_pin_${entry.id}"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PushPin,
+                            contentDescription = stringResource(
+                                if (entry.isPinned) R.string.cd_unpin_clip else R.string.cd_pin_clip
+                            ),
+                            tint = if (entry.isPinned) palette.accentKeyBackground else palette.keyHintText,
+                            modifier = Modifier
+                                .size(15.dp)
+                                .rotate(if (entry.isPinned) 0f else 35f),
+                        )
+                    }
+
+                    if (showManageControls) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFE53935).copy(alpha = 0.14f))
+                                .clickable(onClick = onDelete)
+                                .testTag("clipboard_delete_${entry.id}"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = stringResource(R.string.cd_delete_clip),
+                                tint = Color(0xFFD32F2F),
+                                modifier = Modifier.size(16.dp),
                             )
                         }
                     }
                 }
+
+                Spacer(modifier = Modifier.height(8.dp))
             }
 
-            items(snippets) { phrase ->
-                Surface(
-                    onClick = { onSnippetTap(phrase) },
-                    shape = RoundedCornerShape(10.dp),
-                    color = palette.keyBackground,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = phrase,
-                        color = palette.keyText,
-                        fontFamily = BanglaBodyFontFamily,
-                        fontSize = 14.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    )
-                }
-            }
+            Text(
+                text = entry.text,
+                color = palette.keyText,
+                fontFamily = BanglaBodyFontFamily,
+                fontSize = 14.sp,
+                lineHeight = 19.sp,
+                maxLines = if (isPinnedSection) 7 else 6,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

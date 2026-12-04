@@ -32,6 +32,8 @@ class KeyboardPreferencesRepository(private val context: Context) {
         val HEIGHT_PRESET = stringPreferencesKey("height_preset")
         val RECENT_EMOJIS = stringPreferencesKey("recent_emojis")
         val PINNED_SNIPPETS = stringPreferencesKey("pinned_snippets")
+        val CLIPBOARD_ENTRIES = stringPreferencesKey("clipboard_entries")
+        val LAST_CAPTURED_CLIP_SIG = stringPreferencesKey("last_captured_clip_sig")
     }
 
     val preferencesFlow: Flow<KeyboardPreferences> = context.lipiDataStore.data.map { prefs ->
@@ -76,12 +78,26 @@ class KeyboardPreferencesRepository(private val context: Context) {
             ?.takeIf { it.isNotEmpty() }
             ?: DEFAULT_RECENT_EMOJIS
 
-        val snippets = prefs[Keys.PINNED_SNIPPETS]
+        val legacySnippets = prefs[Keys.PINNED_SNIPPETS]
             ?.let { raw ->
                 if (raw == EMPTY_MARKER) emptyList()
                 else raw.split(SNIPPET_DELIMITER).filter { it.isNotBlank() }
             }
             ?: DEFAULT_SNIPPETS
+
+        val now = System.currentTimeMillis()
+        val rawClipboard = prefs[Keys.CLIPBOARD_ENTRIES]
+        val clipboardEntries = if (rawClipboard == null) {
+            ClipboardHistoryHelper.defaultEntriesFromSnippets(legacySnippets, nowMillis = 0L)
+        } else if (rawClipboard == EMPTY_MARKER) {
+            emptyList()
+        } else {
+            ClipboardHistoryHelper.pruneExpired(
+                ClipboardHistoryCodec.decode(rawClipboard),
+                nowMillis = now,
+            )
+        }
+        val syncedPinnedSnippets = clipboardEntries.filter { it.isPinned }.map { it.text }
 
         KeyboardPreferences(
             themeId = themeId,
@@ -98,7 +114,8 @@ class KeyboardPreferencesRepository(private val context: Context) {
             autoCapitalize = prefs[Keys.AUTO_CAPITALIZE] ?: true,
             heightPreset = heightPreset,
             recentEmojis = recentEmojis,
-            pinnedSnippets = snippets,
+            pinnedSnippets = syncedPinnedSnippets,
+            clipboardEntries = clipboardEntries,
         )
     }
 
@@ -195,35 +212,125 @@ class KeyboardPreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun addSnippet(text: String) {
-        val cleaned = text.trim()
-        if (cleaned.isEmpty()) return
-        context.lipiDataStore.edit { prefs ->
-            val current = prefs[Keys.PINNED_SNIPPETS]
+    private fun readClipboardEntriesLocked(
+        prefs: androidx.datastore.preferences.core.MutablePreferences,
+        nowMillis: Long,
+    ): List<ClipboardEntry> {
+        val rawClipboard = prefs[Keys.CLIPBOARD_ENTRIES]
+        if (rawClipboard == null) {
+            val legacySnippets = prefs[Keys.PINNED_SNIPPETS]
                 ?.let { raw ->
                     if (raw == EMPTY_MARKER) emptyList()
                     else raw.split(SNIPPET_DELIMITER).filter { it.isNotBlank() }
                 }
                 ?: DEFAULT_SNIPPETS
-            val updated = (listOf(cleaned) + current.filterNot { it == cleaned }).take(20)
-            prefs[Keys.PINNED_SNIPPETS] = updated.joinToString(SNIPPET_DELIMITER)
+            return ClipboardHistoryHelper.defaultEntriesFromSnippets(legacySnippets, nowMillis = 0L)
+        }
+        if (rawClipboard == EMPTY_MARKER) return emptyList()
+        return ClipboardHistoryHelper.pruneExpired(
+            ClipboardHistoryCodec.decode(rawClipboard),
+            nowMillis = nowMillis,
+        )
+    }
+
+    private fun writeClipboardEntriesLocked(
+        prefs: androidx.datastore.preferences.core.MutablePreferences,
+        entries: List<ClipboardEntry>,
+    ) {
+        prefs[Keys.CLIPBOARD_ENTRIES] = if (entries.isEmpty()) {
+            EMPTY_MARKER
+        } else {
+            ClipboardHistoryCodec.encode(entries)
+        }
+        val pinnedTexts = entries.filter { it.isPinned }.map { it.text }
+        prefs[Keys.PINNED_SNIPPETS] = if (pinnedTexts.isEmpty()) {
+            EMPTY_MARKER
+        } else {
+            pinnedTexts.joinToString(SNIPPET_DELIMITER)
+        }
+    }
+
+    suspend fun captureClipboardText(
+        text: String,
+        clipSignature: String?,
+        nowMillis: Long = System.currentTimeMillis(),
+        forceCapture: Boolean = false,
+    ) {
+        val cleaned = text.trim()
+        if (cleaned.isEmpty()) return
+        context.lipiDataStore.edit { prefs ->
+            val current = readClipboardEntriesLocked(prefs, nowMillis)
+            if (!forceCapture && clipSignature != null && prefs[Keys.LAST_CAPTURED_CLIP_SIG] == clipSignature) {
+                writeClipboardEntriesLocked(prefs, current)
+                return@edit
+            }
+            val updated = ClipboardHistoryHelper.addCopiedText(current, cleaned, nowMillis)
+            writeClipboardEntriesLocked(prefs, updated)
+            if (clipSignature != null) {
+                prefs[Keys.LAST_CAPTURED_CLIP_SIG] = clipSignature
+            }
+        }
+    }
+
+    suspend fun toggleClipboardPin(
+        entryId: String,
+        nowMillis: Long = System.currentTimeMillis(),
+    ) {
+        context.lipiDataStore.edit { prefs ->
+            val current = readClipboardEntriesLocked(prefs, nowMillis)
+            val updated = ClipboardHistoryHelper.togglePin(current, entryId, nowMillis)
+            writeClipboardEntriesLocked(prefs, updated)
+        }
+    }
+
+    suspend fun removeClipboardEntry(
+        entryId: String,
+        nowMillis: Long = System.currentTimeMillis(),
+    ) {
+        context.lipiDataStore.edit { prefs ->
+            val current = readClipboardEntriesLocked(prefs, nowMillis)
+            val updated = ClipboardHistoryHelper.removeEntry(current, entryId)
+            writeClipboardEntriesLocked(prefs, updated)
+        }
+    }
+
+    suspend fun clearRecentClipboardEntries(nowMillis: Long = System.currentTimeMillis()) {
+        context.lipiDataStore.edit { prefs ->
+            val current = readClipboardEntriesLocked(prefs, nowMillis)
+            val updated = ClipboardHistoryHelper.clearRecent(current)
+            writeClipboardEntriesLocked(prefs, updated)
+        }
+    }
+
+    suspend fun pruneExpiredClipboardEntries(nowMillis: Long = System.currentTimeMillis()) {
+        context.lipiDataStore.edit { prefs ->
+            val rawClipboard = prefs[Keys.CLIPBOARD_ENTRIES] ?: return@edit
+            if (rawClipboard == EMPTY_MARKER) return@edit
+            val decoded = ClipboardHistoryCodec.decode(rawClipboard)
+            val pruned = ClipboardHistoryHelper.pruneExpired(decoded, nowMillis)
+            if (pruned.size != decoded.size) {
+                writeClipboardEntriesLocked(prefs, pruned)
+            }
+        }
+    }
+
+    suspend fun addSnippet(text: String) {
+        val cleaned = text.trim()
+        if (cleaned.isEmpty()) return
+        val now = System.currentTimeMillis()
+        context.lipiDataStore.edit { prefs ->
+            val current = readClipboardEntriesLocked(prefs, now)
+            val updated = ClipboardHistoryHelper.addPinnedText(current, cleaned, now)
+            writeClipboardEntriesLocked(prefs, updated)
         }
     }
 
     suspend fun removeSnippet(text: String) {
+        val now = System.currentTimeMillis()
         context.lipiDataStore.edit { prefs ->
-            val current = prefs[Keys.PINNED_SNIPPETS]
-                ?.let { raw ->
-                    if (raw == EMPTY_MARKER) emptyList()
-                    else raw.split(SNIPPET_DELIMITER).filter { it.isNotBlank() }
-                }
-                ?: DEFAULT_SNIPPETS
-            val updated = current.filterNot { it == text }
-            prefs[Keys.PINNED_SNIPPETS] = if (updated.isEmpty()) {
-                EMPTY_MARKER
-            } else {
-                updated.joinToString(SNIPPET_DELIMITER)
-            }
+            val current = readClipboardEntriesLocked(prefs, now)
+            val updated = ClipboardHistoryHelper.removeByText(current, text)
+            writeClipboardEntriesLocked(prefs, updated)
         }
     }
 
