@@ -30,6 +30,7 @@ class ExampleRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appName = context.getString(R.string.app_name)
         assertEquals("Lipi Keyboard", appName)
+        assertEquals("com.lipikeyboard.app", context.packageName)
     }
 
     @Test

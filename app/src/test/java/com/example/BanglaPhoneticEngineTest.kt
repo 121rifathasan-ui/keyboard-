@@ -17,10 +17,11 @@ import org.junit.Test
 class BanglaPhoneticEngineTest {
 
     @Test
-    fun initialPreferencesStartWithEnglishOnly() {
+    fun initialPreferencesStartWithEnglishAndNeonGlowBlackTheme() {
         val prefs = KeyboardPreferences()
         assertEquals(listOf("en_US"), prefs.enabledLanguageIds)
         assertEquals("en_US", prefs.activeLanguageId)
+        assertEquals(KeyboardThemeId.NEON_GLOW_DARK, prefs.themeId)
     }
 
     @Test
@@ -290,6 +291,22 @@ class BanglaPhoneticEngineTest {
                 section.title == "5. Third-Party Services & SDKs" &&
                     section.paragraphs.any { it.contains("Unity Ads") }
             }
+        )
+    }
+
+    @Test
+    fun enterKeyRespectsNoEnterActionFlagForMultilineNewline() {
+        val sendWithNoEnterAction = android.view.inputmethod.EditorInfo.IME_ACTION_SEND or
+            android.view.inputmethod.EditorInfo.IME_FLAG_NO_ENTER_ACTION
+        assertEquals(
+            android.view.inputmethod.EditorInfo.IME_ACTION_NONE,
+            com.example.ime.LipiInputMethodService.resolveEffectiveImeAction(sendWithNoEnterAction),
+        )
+        assertEquals(
+            android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH,
+            com.example.ime.LipiInputMethodService.resolveEffectiveImeAction(
+                android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            ),
         )
     }
 }

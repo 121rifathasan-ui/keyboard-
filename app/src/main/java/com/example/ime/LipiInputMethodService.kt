@@ -143,6 +143,7 @@ class LipiInputMethodService :
                     onSpaceTap = ::handleSpaceTap,
                     onSpaceSwipe = ::handleSpaceSwipe,
                     onEnterTap = ::handleEnterTap,
+                    onEnterLongPress = ::handleEnterLongPress,
                     onSwitchLanguageTap = ::handleLanguageCycle,
                     onSwitchLanguageLongPress = ::handleSystemImeSwitch,
                     onToggleSymbols = ::handleToggleSymbols,
@@ -201,10 +202,12 @@ class LipiInputMethodService :
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        val imeAction = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
         val inputType = info?.inputType ?: InputType.TYPE_NULL
+        val imeAction = resolveEffectiveImeAction(info?.imeOptions ?: 0)
         val inputClass = inputType and InputType.TYPE_MASK_CLASS
         val variation = inputType and InputType.TYPE_MASK_VARIATION
+        val isMultiLine = (inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0 ||
+            (inputType and InputType.TYPE_TEXT_FLAG_IME_MULTI_LINE) != 0
 
         val isPassword = variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
             variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
@@ -245,6 +248,7 @@ class LipiInputMethodService :
                 suggestions = emptyList(),
                 infoHintChip = null,
                 imeAction = imeAction,
+                isMultiLineField = isMultiLine,
                 isNumericField = isNumberField,
                 activeConsonantForBornomala = detectPrecedingBanglaConsonant(
                     ic = currentInputConnection,
@@ -543,7 +547,13 @@ class LipiInputMethodService :
             commitPendingPhoneticBuffer()
         }
 
-        val action = uiStateFlow.value.imeAction
+        val state = uiStateFlow.value
+        if (state.isMultiLineField && state.shiftState != ShiftState.OFF) {
+            insertNewline(ic)
+            return
+        }
+
+        val action = state.imeAction
         val handledByAction = when (action) {
             EditorInfo.IME_ACTION_SEARCH,
             EditorInfo.IME_ACTION_SEND,
@@ -554,9 +564,32 @@ class LipiInputMethodService :
         }
 
         if (!handledByAction) {
-            ic.commitText("\n", 1)
-            applyAutoCapIfNeeded(ic)
-            uiStateFlow.update { it.copy(activeConsonantForBornomala = null) }
+            insertNewline(ic)
+        }
+    }
+
+    private fun handleEnterLongPress() {
+        performKeyFeedback()
+        if (uiStateFlow.value.voiceStatus != VoiceStatus.IDLE) {
+            stopVoiceTyping(commitPartial = true)
+        }
+        val ic = currentInputConnection ?: return
+        if (uiStateFlow.value.phoneticBuffer.isNotEmpty()) {
+            commitPendingPhoneticBuffer()
+        }
+        insertNewline(ic)
+    }
+
+    private fun insertNewline(ic: InputConnection) {
+        ic.commitText("\n", 1)
+        applyAutoCapIfNeeded(ic)
+        uiStateFlow.update {
+            it.copy(
+                activeConsonantForBornomala = null,
+                suggestions = emptyList(),
+                infoHintChip = null,
+                shiftState = if (it.shiftState == ShiftState.SINGLE) ShiftState.OFF else it.shiftState,
+            )
         }
     }
 
@@ -1176,6 +1209,15 @@ class LipiInputMethodService :
             if (ic.getCursorCapsMode(info.inputType) != 0) {
                 uiStateFlow.update { it.copy(shiftState = ShiftState.SINGLE) }
             }
+        }
+    }
+
+    companion object {
+        fun resolveEffectiveImeAction(imeOptions: Int): Int {
+            if ((imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) {
+                return EditorInfo.IME_ACTION_NONE
+            }
+            return imeOptions and EditorInfo.IME_MASK_ACTION
         }
     }
 }

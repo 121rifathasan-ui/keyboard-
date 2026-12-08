@@ -11,12 +11,16 @@ import android.widget.FrameLayout
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -26,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.delay
 import com.unity3d.ads.IUnityAdsInitializationListener
 import com.unity3d.ads.IUnityAdsLoadListener
 import com.unity3d.ads.IUnityAdsShowListener
@@ -408,7 +413,10 @@ fun UnityBannerAdBar(
 ) {
     val context = LocalContext.current
     val activity = context as? Activity ?: return
+    val isSdkInitialized by UnityAdManager.isSdkInitialized.collectAsState()
     var isBannerLoaded by remember { mutableStateOf(false) }
+    var retryAttempt by remember { mutableIntStateOf(0) }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     val bannerView = remember(activity) {
         try {
@@ -422,18 +430,27 @@ fun UnityBannerAdBar(
                 ).apply {
                     listener = object : BannerView.IListener {
                         override fun onBannerLoaded(banner: BannerView?) {
-                            isBannerLoaded = true
+                            mainHandler.post {
+                                isBannerLoaded = true
+                            }
                         }
 
                         override fun onBannerShown(banner: BannerView?) {
-                            isBannerLoaded = true
+                            mainHandler.post {
+                                isBannerLoaded = true
+                            }
                         }
 
                         override fun onBannerFailedToLoad(
                             banner: BannerView?,
                             errorInfo: BannerErrorInfo?,
                         ) {
-                            isBannerLoaded = false
+                            mainHandler.post {
+                                isBannerLoaded = false
+                                if (retryAttempt < 4) {
+                                    retryAttempt += 1
+                                }
+                            }
                         }
 
                         override fun onBannerClick(banner: BannerView?) = Unit
@@ -446,13 +463,25 @@ fun UnityBannerAdBar(
         }
     } ?: return
 
-    DisposableEffect(bannerView) {
-        try {
-            UnityAdManager.initialize(activity.applicationContext)
-            bannerView.load()
-        } catch (_: Throwable) {
-            isBannerLoaded = false
+    LaunchedEffect(bannerView) {
+        UnityAdManager.initialize(activity.applicationContext)
+    }
+
+    LaunchedEffect(bannerView, isSdkInitialized, retryAttempt) {
+        if (!isSdkInitialized) return@LaunchedEffect
+        if (retryAttempt > 0) {
+            delay(8_000L * retryAttempt.coerceAtMost(3))
         }
+        if (!isBannerLoaded) {
+            try {
+                bannerView.load()
+            } catch (_: Throwable) {
+                isBannerLoaded = false
+            }
+        }
+    }
+
+    DisposableEffect(bannerView) {
         onDispose {
             try {
                 (bannerView.parent as? ViewGroup)?.removeView(bannerView)
@@ -468,25 +497,32 @@ fun UnityBannerAdBar(
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface)
             .animateContentSize()
-            .height(if (isBannerLoaded) 54.dp else 1.dp)
+            .height(52.dp)
             .testTag("unity_banner_bar"),
         contentAlignment = Alignment.Center,
     ) {
         AndroidView(
             factory = { ctx ->
+                val bannerHeightPx = (50 * ctx.resources.displayMetrics.density).toInt().coerceAtLeast(1)
                 FrameLayout(ctx).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        bannerHeightPx,
+                    )
                     (bannerView.parent as? ViewGroup)?.removeView(bannerView)
                     addView(
                         bannerView,
                         FrameLayout.LayoutParams(
                             FrameLayout.LayoutParams.WRAP_CONTENT,
-                            FrameLayout.LayoutParams.WRAP_CONTENT,
+                            bannerHeightPx,
                             Gravity.CENTER,
                         ),
                     )
                 }
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp),
         )
     }
 }

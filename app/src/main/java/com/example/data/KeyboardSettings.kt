@@ -649,7 +649,7 @@ enum class KeyboardHeightPreset(
 }
 
 data class KeyboardPreferences(
-    val themeId: KeyboardThemeId = KeyboardThemeId.RIDMIK_AQUA,
+    val themeId: KeyboardThemeId = KeyboardThemeId.NEON_GLOW_DARK,
     val enabledLanguageIds: List<String> = listOf("en_US"),
     val activeLanguageId: String = "en_US",
     val defaultMode: KeyboardMode = KeyboardMode.ENGLISH,

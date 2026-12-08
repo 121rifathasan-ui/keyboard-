@@ -191,6 +191,7 @@ data class KeyboardUiState(
     val suggestions: List<String> = emptyList(),
     val infoHintChip: String? = null,
     val imeAction: Int = EditorInfo.IME_ACTION_UNSPECIFIED,
+    val isMultiLineField: Boolean = false,
     val isNumericField: Boolean = false,
     val systemClipboardText: String? = null,
     val voiceStatus: VoiceStatus = VoiceStatus.IDLE,
@@ -228,6 +229,7 @@ fun LipiKeyboardRoot(
     onSpaceTap: () -> Unit,
     onSpaceSwipe: (Int) -> Unit,
     onEnterTap: () -> Unit,
+    onEnterLongPress: () -> Unit = {},
     onSwitchLanguageTap: () -> Unit,
     onSwitchLanguageLongPress: () -> Unit,
     onToggleSymbols: () -> Unit,
@@ -419,6 +421,7 @@ fun LipiKeyboardRoot(
                                                 palette = palette,
                                                 shiftState = uiState.shiftState,
                                                 imeAction = uiState.imeAction,
+                                                isMultiLineField = uiState.isMultiLineField,
                                                 spaceSwipeAction = preferences.spaceSwipeAction,
                                                 isDenseGrid = isDenseGrid,
                                                 modifier = Modifier
@@ -483,6 +486,7 @@ fun LipiKeyboardRoot(
                                                 onLongPress = {
                                                     when (spec.action) {
                                                         KeyAction.SwitchLanguage -> onSwitchLanguageLongPress()
+                                                        KeyAction.Enter -> onEnterLongPress()
                                                         is KeyAction.Text -> {
                                                             if (!spec.secondaryOutput.isNullOrEmpty()) {
                                                                 onKeyLongPress(spec)
@@ -1019,6 +1023,7 @@ private fun KeyboardKeyItem(
     palette: KeyboardPalette,
     shiftState: ShiftState,
     imeAction: Int,
+    isMultiLineField: Boolean = false,
     spaceSwipeAction: SpaceSwipeAction,
     isDenseGrid: Boolean = false,
     modifier: Modifier = Modifier,
@@ -1181,6 +1186,7 @@ private fun KeyboardKeyItem(
                                 delay(56)
                             }
                         } else if (spec.action == KeyAction.SwitchLanguage ||
+                            spec.action == KeyAction.Enter ||
                             (spec.action is KeyAction.Text && !spec.secondaryOutput.isNullOrEmpty())
                         ) {
                             delay(400)
@@ -1285,20 +1291,47 @@ private fun KeyboardKeyItem(
                 )
             }
             KeyAction.Enter -> {
-                val enterIcon = when (imeAction) {
-                    EditorInfo.IME_ACTION_SEARCH -> Icons.Rounded.Search
-                    EditorInfo.IME_ACTION_SEND -> Icons.AutoMirrored.Rounded.Send
-                    EditorInfo.IME_ACTION_GO -> Icons.AutoMirrored.Rounded.ArrowForward
-                    EditorInfo.IME_ACTION_NEXT -> Icons.AutoMirrored.Rounded.ArrowForward
-                    EditorInfo.IME_ACTION_DONE -> Icons.Rounded.Done
-                    else -> Icons.AutoMirrored.Rounded.KeyboardReturn
+                val forceReturnArrow = isMultiLineField && shiftState != ShiftState.OFF
+                val isActionKey = !forceReturnArrow && (
+                    imeAction == EditorInfo.IME_ACTION_SEARCH ||
+                        imeAction == EditorInfo.IME_ACTION_SEND ||
+                        imeAction == EditorInfo.IME_ACTION_GO ||
+                        imeAction == EditorInfo.IME_ACTION_NEXT ||
+                        imeAction == EditorInfo.IME_ACTION_DONE
+                    )
+                val enterIcon = if (!isActionKey) {
+                    Icons.AutoMirrored.Rounded.KeyboardReturn
+                } else {
+                    when (imeAction) {
+                        EditorInfo.IME_ACTION_SEARCH -> Icons.Rounded.Search
+                        EditorInfo.IME_ACTION_SEND -> Icons.AutoMirrored.Rounded.Send
+                        EditorInfo.IME_ACTION_GO -> Icons.AutoMirrored.Rounded.ArrowForward
+                        EditorInfo.IME_ACTION_NEXT -> Icons.AutoMirrored.Rounded.ArrowForward
+                        EditorInfo.IME_ACTION_DONE -> Icons.Rounded.Done
+                        else -> Icons.AutoMirrored.Rounded.KeyboardReturn
+                    }
                 }
-                Icon(
-                    imageVector = enterIcon,
-                    contentDescription = stringResource(R.string.cd_enter),
-                    tint = textColor,
-                    modifier = Modifier.size(21.dp),
-                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        imageVector = enterIcon,
+                        contentDescription = stringResource(R.string.cd_enter),
+                        tint = textColor,
+                        modifier = Modifier
+                            .size(21.dp)
+                            .align(Alignment.Center),
+                    )
+                    if (isActionKey) {
+                        Text(
+                            text = "↵",
+                            color = textColor.copy(alpha = 0.85f),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 1.dp, end = 4.dp),
+                        )
+                    }
+                }
             }
             KeyAction.Space -> {
                 Row(

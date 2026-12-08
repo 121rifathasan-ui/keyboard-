@@ -39,7 +39,7 @@ class KeyboardPreferencesRepository(private val context: Context) {
     val preferencesFlow: Flow<KeyboardPreferences> = context.lipiDataStore.data.map { prefs ->
         val themeId = prefs[Keys.THEME_ID]?.let { name ->
             KeyboardThemeId.entries.firstOrNull { it.name == name }
-        } ?: KeyboardThemeId.RIDMIK_AQUA
+        } ?: KeyboardThemeId.NEON_GLOW_DARK
 
         val enabledLangs = prefs[Keys.ENABLED_LANGUAGES]
             ?.split(DELIMITER)
