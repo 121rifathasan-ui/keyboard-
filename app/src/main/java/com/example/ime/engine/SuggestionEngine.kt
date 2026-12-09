@@ -94,9 +94,10 @@ object SuggestionEngine {
     )
 
     private val banglaDictionary = listOf(
-        "আমি", "আমার", "আমাদের", "তুমি", "তোমার", "আপনি", "আপনার", "সে", "তার", "তারা",
+        "আম", "আমি", "আমার", "আমাদের", "তুমি", "তোমার", "আপনি", "আপনার", "সে", "তার", "তারা",
         "বাংলা", "বাংলাদেশ", "বাঙালি", "ভালো", "ভালোবাসি", "কেমন", "আছেন", "আছো", "আছি",
-        "আচ্ছা", "ধন্যবাদ", "স্বাগতম", "আসসালামু", "আলাইকুম", "শুভ", "সকাল", "বিকাল", "সন্ধ্যা",
+        "আচ্ছা", "ধন্যবাদ", "স্বাগতম", "আসসালামু", "আসিস", "আসুস", "আলাইকুম", "ওয়ালাইকুম",
+        "শুভ", "সকাল", "বিকাল", "সন্ধ্যা",
         "রাত্রি", "এখন", "একদম", "একদিন", "একদা", "একটু", "কথা", "কোথায়", "কেন", "কবে", "কত", "কি", "কী", "কাজ", "করছি",
         "করব", "করেছি", "হবে", "হয়েছে", "খুব", "অনেক", "সুন্দর", "বন্ধু", "মানুষ", "দেশ",
         "বাড়ি", "ঘর", "খাবার", "পানি", "সময়", "জীবন", "বৃষ্টি", "ছবি", "পরীক্ষা", "সবাই",
@@ -105,7 +106,36 @@ object SuggestionEngine {
         "স্কুল", "কলেজ", "বিশ্ববিদ্যালয়", "অফিস", "বাজার", "রাস্তা", "গাড়ি", "মোবাইল", "ফোন",
         "কিবোর্ড", "লিখছি", "পড়ছি", "যাচ্ছি", "আসছি", "থাকব", "দেখব", "জানি", "জানিনা",
         "পারি", "পারব", "চাই", "লাগবে", "দরকার", "সঠিক", "সহজ", "দ্রুত", "আনন্দ", "শান্তি",
+        "ইনশাআল্লাহ", "আলহামদুলিল্লাহ", "মাশাআল্লাহ", "জ্বী", "ওয়া",
     ).distinct()
+
+    private val banglaNextWordPredictions = mapOf(
+        "আসসালামু" to listOf("আলাইকুম"),
+        "আলাইকুম" to listOf("ভাই", "কেমন", "ওয়া"),
+        "ওয়া" to listOf("রাহমাতুল্লাহ"),
+        "কেমন" to listOf("আছেন?", "আছো?", "লাগছে"),
+        "ভালো" to listOf("আছি", "থাকবেন", "বাসি"),
+        "আমি" to listOf("ভালো", "এখন", "তোমাকে"),
+        "আমার" to listOf("নাম", "দেশের", "মনে"),
+        "আপনি" to listOf("কেমন", "কোথায়", "কখন"),
+        "তুমি" to listOf("কেমন", "কোথায়", "কি"),
+        "ধন্যবাদ" to listOf("ভাই", "আপনাকে", "জানাই"),
+        "শুভ" to listOf("সকাল", "রাত্রি", "সন্ধ্যা"),
+        "বাংলাদেশ" to listOf("আমাদের", "একটি", "জিন্দাবাদ"),
+        "ইনশাআল্লাহ" to listOf("সব", "ভালো", "হবে"),
+        "খুব" to listOf("সুন্দর", "ভালো", "দ্রুত"),
+    )
+
+    private val englishNextWordPredictions = mapOf(
+        "how" to listOf("are", "is", "to"),
+        "thank" to listOf("you", "you!", "god"),
+        "thanks" to listOf("a", "for", "bro"),
+        "good" to listOf("morning", "night", "luck"),
+        "i" to listOf("am", "will", "have"),
+        "you" to listOf("are", "can", "have"),
+        "please" to listOf("wait", "send", "help"),
+        "assalamu" to listOf("alaikum"),
+    )
 
     private val englishDictionary = listOf(
         "the", "and", "you", "that", "have", "for", "not", "with", "this", "but",
@@ -133,16 +163,20 @@ object SuggestionEngine {
             .asSequence()
             .filter { it.key.startsWith(lower) && it.value != exactOverride && it.value != algorithmic }
             .map { it.value }
-            .take(2)
+            .take(3)
             .toList()
 
+        val root2 = algorithmic.take(2)
         val dictMatches = banglaDictionary
             .asSequence()
-            .filter { it.startsWith(algorithmic) && it != exactOverride && it != algorithmic }
-            .take(2)
+            .filter {
+                (it.startsWith(algorithmic) || (root2.length >= 2 && it.startsWith(root2))) &&
+                    it != exactOverride && it != algorithmic
+            }
+            .take(3)
             .toList()
 
-        val primary = exactOverride ?: algorithmic
+        val primary = exactOverride ?: prefixMatches.firstOrNull() ?: algorithmic
         val ordered = buildList {
             if (exactOverride != null) add(exactOverride)
             if (algorithmic.isNotBlank() && algorithmic != exactOverride) add(algorithmic)
@@ -151,7 +185,7 @@ object SuggestionEngine {
             if (romanBuffer.length >= 2 && !contains(romanBuffer)) {
                 add(romanBuffer)
             }
-        }.take(4)
+        }.take(3)
 
         return primary to ordered
     }
@@ -163,10 +197,20 @@ object SuggestionEngine {
             KeyboardScriptLayout.BANGLA_PROBHAT,
             KeyboardScriptLayout.BANGLA_JATIYA,
             KeyboardScriptLayout.BANGLA_BORNOMALA -> {
-                val matches = banglaDictionary
-                    .filter { it.startsWith(currentWord) && it != currentWord }
-                    .take(4)
-                if (matches.isEmpty()) listOf(currentWord) else matches
+                val exactPrefix = banglaDictionary.filter { it.startsWith(currentWord) && it != currentWord }
+                val stemPrefix = if (currentWord.length >= 2 && exactPrefix.size < 3) {
+                    val stem = currentWord.dropLast(1)
+                    val root2 = currentWord.take(2)
+                    banglaDictionary.filter {
+                        it != currentWord &&
+                            it !in exactPrefix &&
+                            (it.startsWith(stem) || it.startsWith(root2))
+                    }
+                } else {
+                    emptyList()
+                }
+                val combined = (exactPrefix + stemPrefix).distinct().take(3)
+                if (combined.isEmpty()) listOf(currentWord) else combined
             }
             KeyboardScriptLayout.LATIN_QWERTY, KeyboardScriptLayout.LATIN_ACCENTED -> {
                 val lower = currentWord.lowercase()
@@ -174,7 +218,7 @@ object SuggestionEngine {
                 val matches = englishDictionary
                     .asSequence()
                     .filter { it.startsWith(lower) }
-                    .take(4)
+                    .take(3)
                     .map { word ->
                         if (isCapitalized) word.replaceFirstChar { it.uppercaseChar() } else word
                     }
@@ -183,5 +227,19 @@ object SuggestionEngine {
             }
             else -> emptyList()
         }
+    }
+
+    fun getNextWordSuggestions(committedWord: String, scriptLayout: KeyboardScriptLayout): List<String> {
+        val cleaned = committedWord.trim().trimEnd('।', '.', ',', '!', '?')
+        if (cleaned.isEmpty()) return emptyList()
+        val banglaHit = banglaNextWordPredictions[cleaned]
+        if (banglaHit != null) return banglaHit
+        if (scriptLayout == KeyboardScriptLayout.LATIN_QWERTY ||
+            scriptLayout == KeyboardScriptLayout.LATIN_ACCENTED ||
+            scriptLayout == KeyboardScriptLayout.BANGLA_PHONETIC
+        ) {
+            return englishNextWordPredictions[cleaned.lowercase()].orEmpty()
+        }
+        return emptyList()
     }
 }

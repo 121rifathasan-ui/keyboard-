@@ -22,6 +22,7 @@ class BanglaPhoneticEngineTest {
         assertEquals(listOf("en_US"), prefs.enabledLanguageIds)
         assertEquals("en_US", prefs.activeLanguageId)
         assertEquals(KeyboardThemeId.NEON_GLOW_DARK, prefs.themeId)
+        assertFalse(prefs.hapticFeedback)
     }
 
     @Test
@@ -308,6 +309,21 @@ class BanglaPhoneticEngineTest {
                 android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
             ),
         )
+    }
+
+    @Test
+    fun ridmikThreeSlotSuggestionsAndNextWordPrediction() {
+        val probhatMatches = SuggestionEngine.getSuggestions("আসস", KeyboardScriptLayout.BANGLA_PROBHAT)
+        assertEquals(3, probhatMatches.size)
+        assertTrue(probhatMatches.contains("আসসালামু"))
+        assertTrue(probhatMatches.contains("আসিস"))
+        assertTrue(probhatMatches.contains("আসুস"))
+
+        val nextWords = SuggestionEngine.getNextWordSuggestions("আসসালামু", KeyboardScriptLayout.BANGLA_PROBHAT)
+        assertEquals(listOf("আলাইকুম"), nextWords)
+
+        val rose = KeyboardThemeId.ROSE_QUARTZ.palette
+        assertTrue(rose.keyBackground != rose.keyText)
     }
 }
 

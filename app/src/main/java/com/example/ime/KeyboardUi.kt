@@ -113,8 +113,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -193,6 +195,7 @@ data class KeyboardUiState(
     val imeAction: Int = EditorInfo.IME_ACTION_UNSPECIFIED,
     val isMultiLineField: Boolean = false,
     val isNumericField: Boolean = false,
+    val showToolbarOverride: Boolean = false,
     val systemClipboardText: String? = null,
     val voiceStatus: VoiceStatus = VoiceStatus.IDLE,
     val voicePartialText: String = "",
@@ -236,6 +239,7 @@ fun LipiKeyboardRoot(
     onToggleMoreSymbols: () -> Unit,
     onSuggestionTap: (String) -> Unit,
     onInfoHintTap: () -> Unit,
+    onToggleToolbarMode: () -> Unit = {},
     onPanelChange: (KeyboardPanel) -> Unit,
     onToggleNumberRow: () -> Unit,
     onStartVoiceTyping: () -> Unit,
@@ -277,7 +281,7 @@ fun LipiKeyboardRoot(
             withFrameNanos {
                 val now = System.nanoTime()
                 animationFrameNanos = now
-                activeWaves.removeAll { now - it.startedAtNanos > 780_000_000L }
+                activeWaves.removeAll { now - it.startedAtNanos > 980_000_000L }
             }
         }
     }
@@ -295,44 +299,68 @@ fun LipiKeyboardRoot(
         if (palette.hasTapGlowAnimation && activeWaves.isNotEmpty()) {
             val frameNow = animationFrameNanos
             Canvas(modifier = Modifier.matchParentSize()) {
-                val maxRadius = 290.dp.toPx()
+                val maxRadius = 210.dp.toPx()
                 activeWaves.forEach { wave ->
                     val elapsedMs = ((frameNow - wave.startedAtNanos).coerceAtLeast(0L)) / 1_000_000f
-                    val progress = (elapsedMs / 760f).coerceIn(0f, 1f)
+                    val progress = (elapsedMs / 960f).coerceIn(0f, 1f)
                     val eased = 1f - (1f - progress) * (1f - progress)
-                    val radius = (36.dp.toPx() + maxRadius * eased).coerceAtLeast(1f)
                     val fade = (1f - progress).coerceIn(0f, 1f)
+                    val drift = 44.dp.toPx() * eased
+                    val radiusMain = (54.dp.toPx() + maxRadius * eased).coerceAtLeast(1f)
+                    val radiusLobe = (48.dp.toPx() + maxRadius * 0.78f * eased).coerceAtLeast(1f)
 
+                    // Primary warm-core smoky mist cloud behind translucent keys
                     drawCircle(
                         brush = Brush.radialGradient(
-                            0.0f to wave.c1.copy(alpha = 0.88f * fade),
-                            0.30f to wave.c2.copy(alpha = 0.72f * fade),
-                            0.58f to wave.c3.copy(alpha = 0.48f * fade),
-                            0.82f to wave.c4.copy(alpha = 0.24f * fade),
+                            0.0f to wave.c1.copy(alpha = 0.62f * fade),
+                            0.25f to wave.c1.copy(alpha = 0.44f * fade),
+                            0.55f to wave.c2.copy(alpha = 0.22f * fade),
+                            0.82f to wave.c3.copy(alpha = 0.08f * fade),
                             1.0f to Color.Transparent,
                             center = wave.center,
-                            radius = radius,
+                            radius = radiusMain,
                         ),
-                        radius = radius,
+                        radius = radiusMain,
                         center = wave.center,
+                        blendMode = BlendMode.Screen,
+                    )
+
+                    // Secondary drifting neon smoke lobe (top-left drift)
+                    val lobe1Center = Offset(
+                        x = wave.center.x - drift * 0.75f,
+                        y = wave.center.y - drift * 0.42f,
                     )
                     drawCircle(
-                        color = wave.c1.copy(alpha = 0.36f * fade),
-                        radius = (radius * 0.38f).coerceAtLeast(1f),
-                        center = wave.center,
-                        style = Stroke(width = (26.dp.toPx() * fade).coerceAtLeast(2f)),
+                        brush = Brush.radialGradient(
+                            0.0f to wave.c2.copy(alpha = 0.48f * fade),
+                            0.38f to wave.c3.copy(alpha = 0.24f * fade),
+                            0.75f to wave.c4.copy(alpha = 0.09f * fade),
+                            1.0f to Color.Transparent,
+                            center = lobe1Center,
+                            radius = radiusLobe,
+                        ),
+                        radius = radiusLobe,
+                        center = lobe1Center,
+                        blendMode = BlendMode.Screen,
+                    )
+
+                    // Tertiary drifting neon smoke lobe (bottom-right drift)
+                    val lobe2Center = Offset(
+                        x = wave.center.x + drift * 0.78f,
+                        y = wave.center.y + drift * 0.38f,
                     )
                     drawCircle(
-                        color = wave.c2.copy(alpha = 0.28f * fade),
-                        radius = (radius * 0.64f).coerceAtLeast(1f),
-                        center = wave.center,
-                        style = Stroke(width = (22.dp.toPx() * fade).coerceAtLeast(2f)),
-                    )
-                    drawCircle(
-                        color = wave.c3.copy(alpha = 0.20f * fade),
-                        radius = (radius * 0.88f).coerceAtLeast(1f),
-                        center = wave.center,
-                        style = Stroke(width = (18.dp.toPx() * fade).coerceAtLeast(1.5f)),
+                        brush = Brush.radialGradient(
+                            0.0f to wave.c3.copy(alpha = 0.44f * fade),
+                            0.42f to wave.c4.copy(alpha = 0.21f * fade),
+                            0.80f to wave.c1.copy(alpha = 0.06f * fade),
+                            1.0f to Color.Transparent,
+                            center = lobe2Center,
+                            radius = radiusLobe,
+                        ),
+                        radius = radiusLobe,
+                        center = lobe2Center,
+                        blendMode = BlendMode.Screen,
                     )
                 }
             }
@@ -348,6 +376,7 @@ fun LipiKeyboardRoot(
                 preferences = preferences,
                 palette = palette,
                 onSwitchLanguageTap = onSwitchLanguageTap,
+                onToggleToolbarMode = onToggleToolbarMode,
                 onPanelChange = onPanelChange,
                 onToggleNumberRow = onToggleNumberRow,
                 onStartVoiceTyping = onStartVoiceTyping,
@@ -488,7 +517,10 @@ fun LipiKeyboardRoot(
                                                         KeyAction.SwitchLanguage -> onSwitchLanguageLongPress()
                                                         KeyAction.Enter -> onEnterLongPress()
                                                         is KeyAction.Text -> {
-                                                            if (!spec.secondaryOutput.isNullOrEmpty()) {
+                                                            if (!spec.secondaryOutput.isNullOrEmpty() ||
+                                                                spec.output.equals("v", ignoreCase = true) ||
+                                                                spec.output.equals("c", ignoreCase = true)
+                                                            ) {
                                                                 onKeyLongPress(spec)
                                                             }
                                                         }
@@ -593,6 +625,7 @@ private fun RidmikUtilityTopBar(
     preferences: KeyboardPreferences,
     palette: KeyboardPalette,
     onSwitchLanguageTap: () -> Unit,
+    onToggleToolbarMode: () -> Unit,
     onPanelChange: (KeyboardPanel) -> Unit,
     onToggleNumberRow: () -> Unit,
     onStartVoiceTyping: () -> Unit,
@@ -615,8 +648,12 @@ private fun RidmikUtilityTopBar(
         return
     }
 
+    val hasSuggestionsOrHint = uiState.suggestions.isNotEmpty() ||
+        uiState.phoneticBuffer.isNotEmpty() ||
+        uiState.infoHintChip != null
     val showSuggestions = uiState.activePanel == KeyboardPanel.KEYS &&
-        (uiState.suggestions.isNotEmpty() || uiState.phoneticBuffer.isNotEmpty() || uiState.infoHintChip != null)
+        hasSuggestionsOrHint &&
+        !uiState.showToolbarOverride
 
     if (showSuggestions) {
         Row(
@@ -624,17 +661,22 @@ private fun RidmikUtilityTopBar(
                 .fillMaxWidth()
                 .height(42.dp)
                 .background(palette.toolbarBackground)
-                .padding(horizontal = 6.dp),
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
+            ToolbarTToggleButton(
+                tint = palette.toolbarIconTint,
+                contentDescription = stringResource(R.string.cd_edit_tools),
+                onClick = onToggleToolbarMode,
+            )
+
+            Box(
                 modifier = Modifier
                     .weight(1f)
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                if (uiState.infoHintChip != null) {
+                if (uiState.infoHintChip != null && uiState.suggestions.isEmpty()) {
                     Surface(
                         onClick = onInfoHintTap,
                         shape = RoundedCornerShape(8.dp),
@@ -642,7 +684,7 @@ private fun RidmikUtilityTopBar(
                         modifier = Modifier.height(30.dp),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
@@ -661,40 +703,59 @@ private fun RidmikUtilityTopBar(
                             )
                         }
                     }
-                }
+                } else {
+                    val items = uiState.suggestions.take(3)
+                    val arrangedSlots = when (items.size) {
+                        0 -> emptyList()
+                        1 -> listOf(items[0] to true)
+                        2 -> listOf(items[0] to true, items[1] to false)
+                        else -> listOf(items[1] to false, items[0] to true, items[2] to false)
+                    }
 
-                if (uiState.activeLanguage.scriptLayout == KeyboardScriptLayout.BANGLA_PHONETIC &&
-                    uiState.phoneticBuffer.isNotEmpty()
-                ) {
-                    Text(
-                        text = "${uiState.phoneticBuffer} →",
-                        color = palette.keyHintText,
-                        fontFamily = DisplayFontFamily,
-                        fontSize = 12.sp,
-                    )
-                }
-
-                uiState.suggestions.forEachIndexed { idx, word ->
-                    val isPrimary = idx == 0 && uiState.phoneticBuffer.isNotEmpty()
-                    Surface(
-                        onClick = { onSuggestionTap(word) },
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (isPrimary) palette.suggestionHighlightBg else palette.suggestionChipBg,
-                        modifier = Modifier.height(30.dp),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 11.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = word,
-                                color = palette.keyText,
-                                fontFamily = BanglaBodyFontFamily,
-                                fontWeight = if (isPrimary) FontWeight.Bold else FontWeight.Medium,
-                                fontSize = 14.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                        arrangedSlots.forEachIndexed { idx, (word, isPrimarySlot) ->
+                            if (idx > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(1.dp)
+                                        .height(18.dp)
+                                        .background(palette.keyHintText.copy(alpha = 0.28f)),
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(36.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { onSuggestionTap(word) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    Text(
+                                        text = word,
+                                        color = if (isPrimarySlot) palette.toolbarIconTint else palette.keyText.copy(alpha = 0.85f),
+                                        fontFamily = BanglaBodyFontFamily,
+                                        fontWeight = if (isPrimarySlot) FontWeight.Bold else FontWeight.Medium,
+                                        fontSize = if (isPrimarySlot) 15.sp else 14.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (isPrimarySlot && arrangedSlots.size >= 2) {
+                                        Text(
+                                            text = "•••",
+                                            color = palette.toolbarIconTint.copy(alpha = 0.85f),
+                                            fontSize = 7.sp,
+                                            lineHeight = 7.sp,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -711,7 +772,7 @@ private fun RidmikUtilityTopBar(
         return
     }
 
-    // Idle top icon row matching reference screenshots
+    // Idle / T-toggled top icon row matching reference screenshots
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -721,11 +782,16 @@ private fun RidmikUtilityTopBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        ToolbarUtilityIcon(
-            icon = Icons.Rounded.Translate,
+        ToolbarTToggleButton(
             tint = palette.toolbarIconTint,
             contentDescription = stringResource(R.string.cd_globe),
-            onClick = onSwitchLanguageTap,
+            onClick = {
+                if (hasSuggestionsOrHint) {
+                    onToggleToolbarMode()
+                } else {
+                    onSwitchLanguageTap()
+                }
+            },
         )
         ToolbarUtilityIcon(
             icon = Icons.Rounded.SentimentSatisfiedAlt,
@@ -993,6 +1059,39 @@ private fun InlineVoiceToolbar(
 }
 
 @Composable
+private fun ToolbarTToggleButton(
+    tint: Color,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .testTag("toolbar_t_toggle_button")
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.size(21.dp)) {
+            drawArc(
+                color = tint,
+                startAngle = -55f,
+                sweepAngle = 295f,
+                useCenter = false,
+                style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round),
+            )
+        }
+        Text(
+            text = "T",
+            color = tint,
+            fontFamily = DisplayFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.sp,
+        )
+    }
+}
+
+@Composable
 private fun ToolbarUtilityIcon(
     icon: ImageVector,
     tint: Color,
@@ -1083,8 +1182,8 @@ private fun KeyboardKeyItem(
         else -> palette.keyBackground
     }
     val targetBgColor = when {
-        palette.hasTapGlowAnimation && isPressed -> activeKeyGlowColor.copy(alpha = 0.94f)
-        palette.hasTapGlowAnimation && !spec.isAccent -> idleBgColor.copy(alpha = 0.72f)
+        palette.hasTapGlowAnimation && isPressed -> activeKeyGlowColor.copy(alpha = 0.78f)
+        palette.hasTapGlowAnimation && !spec.isAccent -> idleBgColor.copy(alpha = 0.62f)
         isPressed -> palette.keyPressedBackground
         else -> idleBgColor
     }
@@ -1187,7 +1286,11 @@ private fun KeyboardKeyItem(
                             }
                         } else if (spec.action == KeyAction.SwitchLanguage ||
                             spec.action == KeyAction.Enter ||
-                            (spec.action is KeyAction.Text && !spec.secondaryOutput.isNullOrEmpty())
+                            (spec.action is KeyAction.Text && (
+                                !spec.secondaryOutput.isNullOrEmpty() ||
+                                    spec.output.equals("v", ignoreCase = true) ||
+                                    spec.output.equals("c", ignoreCase = true)
+                                ))
                         ) {
                             delay(400)
                             longPressTriggered = true

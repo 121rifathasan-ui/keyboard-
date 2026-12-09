@@ -150,6 +150,10 @@ class LipiInputMethodService :
                     onToggleMoreSymbols = ::handleToggleMoreSymbols,
                     onSuggestionTap = ::handleSuggestionTap,
                     onInfoHintTap = { openAppTab(MainActivity.TAB_LANGUAGES) },
+                    onToggleToolbarMode = {
+                        performKeyFeedback()
+                        uiStateFlow.update { it.copy(showToolbarOverride = !it.showToolbarOverride) }
+                    },
                     onPanelChange = ::handlePanelChange,
                     onToggleNumberRow = {
                         performKeyFeedback()
@@ -247,6 +251,7 @@ class LipiInputMethodService :
                 phoneticBuffer = "",
                 suggestions = emptyList(),
                 infoHintChip = null,
+                showToolbarOverride = false,
                 imeAction = imeAction,
                 isMultiLineField = isMultiLine,
                 isNumericField = isNumberField,
@@ -388,6 +393,7 @@ class LipiInputMethodService :
                     phoneticBuffer = newBuffer,
                     suggestions = suggestions,
                     infoHintChip = null,
+                    showToolbarOverride = false,
                     shiftState = if (it.shiftState == ShiftState.SINGLE) ShiftState.OFF else it.shiftState,
                 )
             }
@@ -400,15 +406,24 @@ class LipiInputMethodService :
 
         ic.commitText(ch, 1)
 
-        if (state.shiftState == ShiftState.SINGLE) {
-            uiStateFlow.update { it.copy(shiftState = ShiftState.OFF) }
+        if (state.shiftState == ShiftState.SINGLE || state.showToolbarOverride) {
+            uiStateFlow.update {
+                it.copy(
+                    shiftState = if (it.shiftState == ShiftState.SINGLE) ShiftState.OFF else it.shiftState,
+                    showToolbarOverride = false,
+                )
+            }
         }
 
         updateNonPhoneticSuggestions(ic)
     }
 
     private fun handleKeyLongPress(spec: KeySpec) {
-        val secondary = spec.secondaryOutput ?: return
+        val secondary = spec.secondaryOutput
+        val isCopyAllShortcut = secondary.isNullOrEmpty() && spec.output.equals("v", ignoreCase = true)
+        val isPasteShortcut = secondary.isNullOrEmpty() && spec.output.equals("c", ignoreCase = true)
+        if (secondary.isNullOrEmpty() && !isCopyAllShortcut && !isPasteShortcut) return
+
         performKeyFeedback()
         if (uiStateFlow.value.voiceStatus != VoiceStatus.IDLE) {
             stopVoiceTyping(commitPartial = true)
@@ -417,8 +432,32 @@ class LipiInputMethodService :
         if (uiStateFlow.value.phoneticBuffer.isNotEmpty()) {
             commitPendingPhoneticBuffer()
         }
-        ic.commitText(secondary, 1)
-        updateNonPhoneticSuggestions(ic)
+
+        if (isCopyAllShortcut) {
+            ic.performContextMenuAction(android.R.id.selectAll)
+            ic.performContextMenuAction(android.R.id.copy)
+            serviceScope.launch {
+                delay(120)
+                captureSystemClipboard(forceCapture = true)
+            }
+            uiStateFlow.update {
+                it.copy(
+                    infoHintChip = "সব কপি হয়েছে ✓",
+                    showToolbarOverride = false,
+                )
+            }
+            return
+        }
+
+        if (isPasteShortcut) {
+            ic.performContextMenuAction(android.R.id.paste)
+            return
+        }
+
+        if (!secondary.isNullOrEmpty()) {
+            ic.commitText(secondary, 1)
+            updateNonPhoneticSuggestions(ic)
+        }
     }
 
     private fun handleBackspace() {
@@ -489,9 +528,12 @@ class LipiInputMethodService :
         val now = System.currentTimeMillis()
 
         if (state.phoneticBuffer.isNotEmpty()) {
+            val committed = SuggestionEngine.getPhoneticPrimaryAndSuggestions(state.phoneticBuffer).first
             commitPendingPhoneticBuffer()
             ic.commitText(" ", 1)
             lastSpaceTapMillis = now
+            val nextWords = SuggestionEngine.getNextWordSuggestions(committed, state.activeLanguage.scriptLayout)
+            uiStateFlow.update { it.copy(suggestions = nextWords, showToolbarOverride = false) }
             return
         }
 
@@ -506,13 +548,16 @@ class LipiInputMethodService :
             }
         }
 
+        val lastWordBeforeSpace = extractCurrentWordBeforeCursor(ic)
         ic.commitText(" ", 1)
         lastSpaceTapMillis = now
         applyAutoCapIfNeeded(ic)
+        val nextWords = SuggestionEngine.getNextWordSuggestions(lastWordBeforeSpace, state.activeLanguage.scriptLayout)
         uiStateFlow.update {
             it.copy(
-                suggestions = emptyList(),
+                suggestions = nextWords,
                 infoHintChip = null,
+                showToolbarOverride = false,
                 activeConsonantForBornomala = null,
             )
         }
@@ -679,13 +724,18 @@ class LipiInputMethodService :
         performKeyFeedback()
         val ic = currentInputConnection ?: return
         val state = uiStateFlow.value
+        val nextWords = SuggestionEngine.getNextWordSuggestions(word, state.activeLanguage.scriptLayout)
 
         if (state.activeLanguage.scriptLayout == KeyboardScriptLayout.BANGLA_PHONETIC &&
             state.phoneticBuffer.isNotEmpty()
         ) {
             ic.commitText("$word ", 1)
             uiStateFlow.update {
-                it.copy(phoneticBuffer = "", suggestions = emptyList())
+                it.copy(
+                    phoneticBuffer = "",
+                    suggestions = nextWords,
+                    showToolbarOverride = false,
+                )
             }
             return
         }
@@ -696,7 +746,12 @@ class LipiInputMethodService :
         }
         ic.commitText("$word ", 1)
         applyAutoCapIfNeeded(ic)
-        uiStateFlow.update { it.copy(suggestions = emptyList()) }
+        uiStateFlow.update {
+            it.copy(
+                suggestions = nextWords,
+                showToolbarOverride = false,
+            )
+        }
     }
 
     private fun handlePanelChange(panel: KeyboardPanel) {
@@ -709,7 +764,13 @@ class LipiInputMethodService :
             captureSystemClipboard(forceCapture = false)
             handlePruneExpiredClipboard()
         }
-        uiStateFlow.update { it.copy(activePanel = panel, infoHintChip = null) }
+        uiStateFlow.update {
+            it.copy(
+                activePanel = panel,
+                infoHintChip = null,
+                showToolbarOverride = false,
+            )
+        }
     }
 
     private fun startVoiceTyping() {

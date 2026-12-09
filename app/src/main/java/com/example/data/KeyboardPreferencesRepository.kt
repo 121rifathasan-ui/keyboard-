@@ -107,7 +107,7 @@ class KeyboardPreferencesRepository(private val context: Context) {
             preferredFixedBangla = preferredFixed,
             spaceSwipeAction = spaceSwipe,
             showNumberRow = prefs[Keys.SHOW_NUMBER_ROW] ?: false,
-            hapticFeedback = prefs[Keys.HAPTIC_FEEDBACK] ?: true,
+            hapticFeedback = prefs[Keys.HAPTIC_FEEDBACK] ?: false,
             soundOnKeypress = prefs[Keys.SOUND_ON_KEYPRESS] ?: false,
             keyPopupPreview = prefs[Keys.KEY_POPUP_PREVIEW] ?: true,
             doubleSpacePeriod = prefs[Keys.DOUBLE_SPACE_PERIOD] ?: true,
