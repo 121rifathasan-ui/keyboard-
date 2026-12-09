@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -37,12 +40,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.KeyboardPreferences
 import com.example.ime.engine.SuggestionEngine
+import com.example.ui.theme.KeyoraCyanGlow
+import com.example.ui.theme.KeyoraIndigo
+import com.example.ui.theme.KeyoraMidnight
 
 private val sampleWords = listOf(
     "ami",
@@ -89,14 +98,15 @@ fun GuideAndSnippetsScreen(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         // Live Phonetic Sandbox
         item {
             Card(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = CardDefaults.outlinedCardBorder(),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
             ) {
                 Column(
                     modifier = Modifier.padding(18.dp),
@@ -120,25 +130,31 @@ fun GuideAndSnippetsScreen(
                             .testTag("phonetic_sandbox_input"),
                         singleLine = true,
                         label = { Text("Romanized Input (e.g., ami bangla)") },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                     )
 
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-                        modifier = Modifier.fillMaxWidth(),
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(KeyoraMidnight, KeyoraIndigo)
+                                )
+                            )
+                            .padding(14.dp),
                     ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
+                        Column {
                             Text(
-                                text = "বাংলা আউটপুট",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                text = "LIVE BANGLA OUTPUT • বাংলা আউটপুট",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = KeyoraCyanGlow,
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = convertedSandbox.ifBlank { "…" },
                                 style = MaterialTheme.typography.headlineSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = Color.White,
                             )
                         }
                     }
@@ -161,9 +177,9 @@ fun GuideAndSnippetsScreen(
         // Quick Phonetic Mapping Reference
         item {
             Card(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = CardDefaults.outlinedCardBorder(),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
                 Column(
                     modifier = Modifier.padding(18.dp),
@@ -179,8 +195,9 @@ fun GuideAndSnippetsScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Text(
@@ -191,8 +208,9 @@ fun GuideAndSnippetsScreen(
                                 )
                             }
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Text(
@@ -211,9 +229,9 @@ fun GuideAndSnippetsScreen(
         // Quick Clipboard Snippets Manager
         item {
             Card(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = CardDefaults.outlinedCardBorder(),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
                 Column(
                     modifier = Modifier.padding(18.dp),
@@ -242,11 +260,12 @@ fun GuideAndSnippetsScreen(
                                 .testTag("new_snippet_input"),
                             singleLine = true,
                             placeholder = { Text("Add quick phrase…") },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(16.dp),
                         )
                         Button(
                             onClick = onAddSnippet,
                             enabled = newSnippetInput.isNotBlank(),
+                            shape = RoundedCornerShape(14.dp),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
                             modifier = Modifier.testTag("add_snippet_button"),
                         ) {
@@ -270,7 +289,7 @@ fun GuideAndSnippetsScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             preferences.pinnedSnippets.forEach { snippet ->
                                 Surface(
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(14.dp),
                                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
@@ -302,9 +321,9 @@ fun GuideAndSnippetsScreen(
         // Developer & Privacy Policy Card
         item {
             Card(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = CardDefaults.outlinedCardBorder(),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -326,6 +345,7 @@ fun GuideAndSnippetsScreen(
                     ) {
                         FilledTonalButton(
                             onClick = onOpenPrivacyPolicy,
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("guide_privacy_policy_button"),
@@ -345,6 +365,7 @@ fun GuideAndSnippetsScreen(
                                     PrivacyPolicyConstants.PRIVACY_POLICY_URL,
                                 )
                             },
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.testTag("guide_privacy_web_button"),
                         ) {
                             Icon(
@@ -355,6 +376,7 @@ fun GuideAndSnippetsScreen(
                         }
                         OutlinedButton(
                             onClick = { PrivacyPolicyConstants.sendContactEmail(context) },
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.testTag("guide_privacy_email_button"),
                         ) {
                             Icon(

@@ -1,6 +1,6 @@
 {
-  "name": "Lipi Keyboard",
-  "description": "Bilingual Bangla and English custom Android keyboard (IME) with Phonetic Avro-style typing, Bangla letter layout, English QWERTY, Emoji picker, Clipboard snippets, and live themes.",
+  "name": "Keyora Keyboard",
+  "description": "Keyora Keyboard: Multilingual Android keyboard (IME) with Bangla Phonetic, Probhat, Jatiya & Bornomala layouts, World Languages, Voice Typing, 24+ live themes, Emoji & smart Clipboard.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

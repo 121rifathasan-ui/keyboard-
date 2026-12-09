@@ -29,8 +29,8 @@ class ExampleRobolectricTest {
     fun readAppNameFromContext() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appName = context.getString(R.string.app_name)
-        assertEquals("Lipi Keyboard", appName)
-        assertEquals("com.lipikeyboard.app", context.packageName)
+        assertEquals("Keyora Keyboard", appName)
+        assertEquals("com.typely.keyboard", context.packageName)
     }
 
     @Test

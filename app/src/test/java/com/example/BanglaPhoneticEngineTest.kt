@@ -266,7 +266,7 @@ class BanglaPhoneticEngineTest {
 
     @Test
     fun unityAdConfigMatchesRequestedIdentifiers() {
-        assertEquals("800487440", com.example.ads.UnityAdConfig.GAME_ID)
+        assertEquals("800497705", com.example.ads.UnityAdConfig.GAME_ID)
         assertEquals("BP_Banner_Android", com.example.ads.UnityAdConfig.BANNER_AD_UNIT)
         assertEquals("BP_Interstitial_Android", com.example.ads.UnityAdConfig.INTERSTITIAL_AD_UNIT)
         assertEquals("BP_Rewarded_Android", com.example.ads.UnityAdConfig.REWARDED_AD_UNIT)
@@ -275,7 +275,7 @@ class BanglaPhoneticEngineTest {
     @Test
     fun privacyPolicyConstantsMatchDeveloperAndPlayStoreDetails() {
         assertEquals(11, com.example.ui.screens.PrivacyPolicyConstants.sections.size)
-        assertEquals("Lipi Keyboard", com.example.ui.screens.PrivacyPolicyConstants.APP_TITLE)
+        assertEquals("Keyora Keyboard", com.example.ui.screens.PrivacyPolicyConstants.APP_TITLE)
         assertEquals("Last Updated: December 4, 2026", com.example.ui.screens.PrivacyPolicyConstants.LAST_UPDATED)
         assertEquals("H M Eyasin Howlader", com.example.ui.screens.PrivacyPolicyConstants.DEVELOPER_NAME)
         assertEquals("mdeyasinhowlader2255@gmail.com", com.example.ui.screens.PrivacyPolicyConstants.DEVELOPER_EMAIL)

@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Lipi Keyboard"
+rootProject.name = "Keyora Keyboard"
 
 include(":app")
