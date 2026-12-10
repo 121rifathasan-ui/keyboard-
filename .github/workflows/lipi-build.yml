@@ -1,4 +1,4 @@
-name: Lipi Keyboard APK Build
+name: Lipi Keyboard Build
 
 on:
   push:
@@ -37,11 +37,45 @@ jobs:
               -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
 
+      - name: Create release keystore and configure signing
+        run: |
+          if [ ! -f release.keystore ]; then
+            keytool -genkeypair -v -keystore release.keystore -storepass lipi123456 \
+              -alias lipikey -keypass lipi123456 -keyalg RSA -keysize 2048 \
+              -validity 10000 -dname "CN=Lipi Keyboard,O=Lipi,C=BD"
+          fi
+
+          if ! grep -q "signingConfigs" app/build.gradle; then
+            cat << 'EOF' >> app/build.gradle
+
+          android {
+              signingConfigs {
+                  release {
+                      storeFile file("${rootDir}/release.keystore")
+                      storePassword "lipi123456"
+                      keyAlias "lipikey"
+                      keyPassword "lipi123456"
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                      minifyEnabled false
+                      shrinkResources false
+                  }
+              }
+          }
+          EOF
+          fi
+
       - name: Build Debug APK
         run: gradle :app:assembleDebug
 
       - name: Build Debug AAB
         run: gradle :app:bundleDebug
+
+      - name: Build Release AAB
+        run: gradle :app:bundleRelease
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
@@ -49,8 +83,14 @@ jobs:
           name: Lipi-Keyboard-APK
           path: app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Upload AAB Artifact
+      - name: Upload Debug AAB Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Lipi-Keyboard-AAB
+          name: Lipi-Keyboard-Debug-AAB
           path: app/build/outputs/bundle/debug/app-debug.aab
+
+      - name: Upload Release AAB Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lipi-Keyboard-Release-AAB
+          path: app/build/outputs/bundle/release/app-release.aab
