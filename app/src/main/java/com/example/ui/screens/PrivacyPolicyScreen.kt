@@ -4,10 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -41,43 +38,29 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.KeyoraCyanGlow
-import com.example.ui.theme.KeyoraIndigo
-import com.example.ui.theme.KeyoraMidnight
-import com.example.ui.theme.KeyoraRoyalBlue
 
 object PrivacyPolicyConstants {
-    const val APP_TITLE = "Typely Keyboard"
-    const val LAST_UPDATED = "Effective Date: December 9, 2026"
+    const val APP_TITLE = "Lipi Keyboard"
+    const val LAST_UPDATED = "Last Updated: December 4, 2026"
     const val DEVELOPER_NAME = "H M Eyasin Howlader"
     const val DEVELOPER_EMAIL = "mdeyasinhowlader2255@gmail.com"
     const val PRIVACY_POLICY_URL =
-        "https://lipikeyboard.blogspot.com/p/privacy-policy_01120894817.html"
+        "https://lipikeyboard.blogspot.com/p/privacy-policy_01730534744.html"
     const val UNITY_PRIVACY_POLICY_URL = "https://unity.com/legal/privacy-policy"
-    const val COPYRIGHT_NOTICE = "Thank you for using Typely Keyboard."
+    const val COPYRIGHT_NOTICE = "© 2026 Lipi Keyboard. All Rights Reserved."
     const val TAGLINE = "Your Language. Your Keyboard. Your Privacy."
-
-    data class SubSection(
-        val heading: String,
-        val bullets: List<String>,
-    )
 
     data class Section(
         val title: String,
         val paragraphs: List<String>,
         val bullets: List<String> = emptyList(),
-        val subSections: List<SubSection> = emptyList(),
         val footerNote: String? = null,
     )
 
@@ -85,94 +68,112 @@ object PrivacyPolicyConstants {
         Section(
             title = "1. Introduction",
             paragraphs = listOf(
-                "Welcome to Typely Keyboard. Your privacy is important to us. This Privacy Policy explains how Typely Keyboard handles information when you use our keyboard application.",
-                "Developer: $DEVELOPER_NAME",
-                "Contact Email: $DEVELOPER_EMAIL",
+                "Welcome to Lipi Keyboard. We respect your privacy and are committed to protecting your information. This Privacy Policy explains how our application handles information when you use our keyboard.",
+                "Lipi Keyboard provides multilingual typing, emoji support, and customizable keyboard themes.",
             ),
         ),
         Section(
-            title = "2. Information We Collect",
+            title = "2. Keyboard Input and Typed Text",
             paragraphs = listOf(
-                "Typely Keyboard does not intentionally collect, store, or transmit the text you type through our keyboard to our own servers.",
-                "However, certain features may process information locally on your device.",
-            ),
-            subSections = listOf(
-                SubSection(
-                    heading = "Clipboard History",
-                    bullets = listOf(
-                        "Clipboard history is stored locally on your device.",
-                        "Recent clipboard entries are automatically removed after 30 minutes.",
-                        "Pinned clipboard entries remain until you delete them.",
-                    ),
-                ),
-                SubSection(
-                    heading = "Voice Typing",
-                    bullets = listOf(
-                        "Voice typing requires microphone permission.",
-                        "Speech recognition is handled through Android speech recognition services.",
-                    ),
-                ),
-            ),
-        ),
-        Section(
-            title = "3. Permissions We Use",
-            paragraphs = listOf(
-                "Typely Keyboard may request the following permissions:",
+                "Lipi Keyboard processes keystrokes to provide typing functionality in different languages.",
             ),
             bullets = listOf(
-                "Internet: To load advertisements and related services.",
-                "Microphone: To support voice typing when you use this feature.",
+                "We do not intentionally collect, store, or transmit the text you type to our own servers.",
+                "We do not intentionally store your passwords, private messages, or personal conversations on our servers.",
+                "The text you type is delivered to the application in which you are typing.",
+                "Other applications may independently collect information you enter into them.",
             ),
+            footerNote = "Important: Android keyboards require access to the text input process to provide typing functionality. Please use caution when entering sensitive information.",
         ),
         Section(
-            title = "4. Advertising",
+            title = "3. Information We Collect",
             paragraphs = listOf(
-                "Typely Keyboard uses Unity Ads to display advertisements.",
-                "Unity Ads may collect certain information, including:",
+                "Lipi Keyboard does not require users to create an account.",
+                "Our application does not intentionally collect your name, email address, phone number, or typed messages.",
+                "However, third-party advertising services may collect certain information through their SDKs, including:",
             ),
             bullets = listOf(
-                "Device identifiers.",
-                "Approximate location.",
-                "Advertising interactions.",
-                "Ad views and clicks.",
-                "App usage information.",
-                "Diagnostic information.",
+                "Approximate location information.",
+                "Device identifiers and advertising identifiers.",
+                "Advertising interactions and app activity.",
+                "Certain purchase-related information.",
+                "Advertising and app diagnostics information.",
             ),
-            footerNote = "Unity Ads processes information according to its own privacy policy.\nUnity Privacy Policy: $UNITY_PRIVACY_POLICY_URL",
+            footerNote = "This information may be collected and shared by third-party service providers according to their privacy policies.",
         ),
         Section(
-            title = "5. Third-Party Services",
+            title = "4. How We Use Your Information",
             paragraphs = listOf(
-                "Our application uses third-party services, including Unity Ads and Android speech recognition services.",
-                "These services may process information according to their respective privacy policies.",
+                "Information processed by third-party services may be used for:",
             ),
-        ),
-        Section(
-            title = "6. Data Security",
-            paragraphs = listOf(
-                "We take reasonable steps to protect your information. Clipboard history is stored locally on your device.",
-                "We do not intentionally send your typed keyboard content to our own servers.",
-            ),
-        ),
-        Section(
-            title = "7. Children's Privacy",
-            paragraphs = listOf(
-                "Typely Keyboard is not specifically designed for children under the age of 13. We do not knowingly collect personal information from children.",
+            bullets = listOf(
+                "Displaying advertisements.",
+                "Improving advertising relevance.",
+                "Measuring advertisement performance.",
+                "Understanding app usage and engagement.",
+                "Preventing fraud and maintaining security.",
+                "Improving advertising services.",
             ),
         ),
         Section(
-            title = "8. Changes to This Privacy Policy",
+            title = "5. Third-Party Services & SDKs",
             paragraphs = listOf(
-                "We may update this Privacy Policy from time to time. Any changes will be published on this page with an updated effective date.",
+                "Lipi Keyboard uses the following third-party service: Unity Ads",
+                "Purpose:",
+            ),
+            bullets = listOf(
+                "Advertising and monetization.",
+                "Advertisement performance measurement.",
+                "Fraud prevention and security.",
+                "Advertising-related analytics.",
+            ),
+            footerNote = "Unity Ads may collect and share certain device, advertising, and app activity information. Unity Ads SDK data practices may vary depending on the SDK version and configuration.",
+        ),
+        Section(
+            title = "6. Internet Access",
+            paragraphs = listOf(
+                "Lipi Keyboard uses an internet connection to support advertising and other application-related services.",
+                "The application does not use internet access to intentionally upload your typed text to our own servers.",
             ),
         ),
         Section(
-            title = "9. Contact Us",
+            title = "7. Data Security",
             paragraphs = listOf(
-                "If you have any questions or concerns about this Privacy Policy, please contact us:",
+                "We take reasonable measures to protect information handled by our application.",
+                "However, no electronic transmission or storage system can be guaranteed to be completely secure.",
+                "Third-party services maintain their own security practices and privacy policies.",
+            ),
+        ),
+        Section(
+            title = "8. Children's Privacy",
+            paragraphs = listOf(
+                "Lipi Keyboard is not specifically designed to collect personal information from children under the age of 13.",
+                "We do not intentionally collect children's personal information through our own servers.",
+            ),
+        ),
+        Section(
+            title = "9. Your Privacy Choices",
+            paragraphs = listOf(
+                "You can manage certain advertising and privacy preferences through your Android device settings and available advertising privacy controls.",
+                "You can also stop using Lipi Keyboard or uninstall the application at any time.",
+                "For information about data collected by Unity Ads, please refer to Unity's privacy policy.",
+            ),
+        ),
+        Section(
+            title = "10. Changes to This Privacy Policy",
+            paragraphs = listOf(
+                "We may update this Privacy Policy from time to time.",
+                "Any changes will be published on this page with an updated revision date.",
+                "We encourage users to review this page periodically.",
+            ),
+        ),
+        Section(
+            title = "11. Contact Us",
+            paragraphs = listOf(
+                "If you have any questions, concerns, or requests regarding this Privacy Policy, please contact us:",
                 "Developer: $DEVELOPER_NAME",
-                "Email: $DEVELOPER_EMAIL",
                 "App Name: $APP_TITLE",
+                "Email: $DEVELOPER_EMAIL",
                 "Privacy Policy Website: $PRIVACY_POLICY_URL",
             ),
         ),
@@ -193,7 +194,7 @@ object PrivacyPolicyConstants {
         try {
             val intent = Intent(Intent.ACTION_SENDTO).apply {
                 data = Uri.parse("mailto:$DEVELOPER_EMAIL")
-                putExtra(Intent.EXTRA_SUBJECT, "Typely Keyboard Privacy Inquiry")
+                putExtra(Intent.EXTRA_SUBJECT, "Lipi Keyboard Privacy Inquiry")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
@@ -217,12 +218,8 @@ fun PrivacyPolicyScreen(
         modifier = modifier
             .fillMaxSize()
             .testTag("privacy_policy_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                ),
                 title = {
                     Text(
                         text = "Privacy Policy",
@@ -267,18 +264,17 @@ fun PrivacyPolicyScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(KeyoraMidnight, KeyoraIndigo, KeyoraRoyalBlue)
-                            )
-                        )
-                        .padding(20.dp),
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -286,25 +282,25 @@ fun PrivacyPolicyScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Security,
                                 contentDescription = null,
-                                tint = KeyoraCyanGlow,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.size(26.dp),
                             )
                             Text(
-                                text = "Privacy Policy – Typely Keyboard",
+                                text = "Lipi Keyboard – Privacy Policy",
                                 style = MaterialTheme.typography.titleLarge,
-                                color = Color.White,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
                         }
                         Text(
                             text = PrivacyPolicyConstants.LAST_UPDATED,
                             style = MaterialTheme.typography.labelLarge,
-                            color = KeyoraCyanGlow.copy(alpha = 0.9f),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
                         )
                         Text(
                             text = PrivacyPolicyConstants.TAGLINE,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFE2E8F0),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                     }
                 }
@@ -312,11 +308,11 @@ fun PrivacyPolicyScreen(
 
             items(PrivacyPolicyConstants.sections) { section ->
                 Card(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surface,
                     ),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    border = CardDefaults.outlinedCardBorder(),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -361,46 +357,9 @@ fun PrivacyPolicyScreen(
                             }
                         }
 
-                        section.subSections.forEach { sub ->
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Text(
-                                        text = sub.heading,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                    sub.bullets.forEach { bullet ->
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.Top,
-                                        ) {
-                                            Text(
-                                                text = "•",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.secondary,
-                                            )
-                                            Text(
-                                                text = bullet,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
                         if (!section.footerNote.isNullOrBlank()) {
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(10.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
@@ -413,7 +372,7 @@ fun PrivacyPolicyScreen(
                             }
                         }
 
-                        if (section.title.startsWith("4.")) {
+                        if (section.title.startsWith("5.")) {
                             OutlinedButton(
                                 onClick = {
                                     PrivacyPolicyConstants.openUrl(
@@ -438,9 +397,9 @@ fun PrivacyPolicyScreen(
 
             item {
                 Card(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 ) {

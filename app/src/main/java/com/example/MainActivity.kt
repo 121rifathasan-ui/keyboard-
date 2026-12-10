@@ -31,15 +31,12 @@ import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -73,7 +70,7 @@ import com.example.ui.screens.GuideAndSnippetsScreen
 import com.example.ui.screens.LanguagesScreen
 import com.example.ui.screens.PrivacyPolicyScreen
 import com.example.ui.screens.SetupAndTestScreen
-import com.example.ui.theme.KeyoraKeyboardTheme
+import com.example.ui.theme.LipiKeyboardTheme
 import kotlinx.coroutines.launch
 
 private enum class AppTab(
@@ -125,8 +122,8 @@ class MainActivity : ComponentActivity() {
         UnityAdManager.requestLaunchInterstitial(this)
         consumeIntentExtras(intent)
         setContent {
-            KeyoraKeyboardTheme {
-                KeyoraCompanionApp(
+            LipiKeyboardTheme {
+                LipiCompanionApp(
                     requestedTabKey = launchRouteTab,
                     requestedMicPrompt = launchRequestMic,
                     intentEventSeq = intentEventSeq,
@@ -177,7 +174,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun KeyoraCompanionApp(
+private fun LipiCompanionApp(
     requestedTabKey: String?,
     requestedMicPrompt: Boolean,
     intentEventSeq: Int,
@@ -273,17 +270,7 @@ private fun KeyoraCompanionApp(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     UnityBannerAdBar()
                     if (!useRail) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        NavigationBar(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                        ) {
-                            val navColors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
-                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        NavigationBar {
                             AppTab.entries.forEach { tab ->
                                 val selected = currentTab == tab
                                 NavigationBarItem(
@@ -304,7 +291,6 @@ private fun KeyoraCompanionApp(
                                         )
                                     },
                                     label = { Text(stringResource(tab.labelRes)) },
-                                    colors = navColors,
                                     modifier = Modifier.testTag(tab.testTag),
                                 )
                             }
@@ -323,13 +309,6 @@ private fun KeyoraCompanionApp(
                         modifier = Modifier.fillMaxHeight(),
                         containerColor = MaterialTheme.colorScheme.surface,
                     ) {
-                        val railColors = NavigationRailItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
-                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                         AppTab.entries.forEach { tab ->
                             val selected = currentTab == tab
                             NavigationRailItem(
@@ -350,7 +329,6 @@ private fun KeyoraCompanionApp(
                                     )
                                 },
                                 label = { Text(stringResource(tab.labelRes)) },
-                                colors = railColors,
                                 modifier = Modifier.testTag(tab.testTag),
                             )
                         }

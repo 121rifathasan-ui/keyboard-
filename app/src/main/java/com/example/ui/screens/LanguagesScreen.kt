@@ -88,15 +88,14 @@ fun LanguagesScreen(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // Enabled Languages Card
         item {
             Card(
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                border = CardDefaults.outlinedCardBorder(),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -105,29 +104,21 @@ fun LanguagesScreen(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Language,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier
-                                    .padding(9.dp)
-                                    .size(20.dp),
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.Language,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Enabled Keyboards (${enabledLanguages.size})",
+                                text = "Enabled Keyboard Languages (${enabledLanguages.size})",
                                 style = MaterialTheme.typography.titleLarge,
                             )
                             Text(
                                 text = "শুরুতে শুধু English চালু থাকে। এখান থেকে যেকোনো ভাষা যোগ বা পরিবর্তন করুন।",
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -151,11 +142,9 @@ fun LanguagesScreen(
         if (popularToAdd.isNotEmpty() && searchQuery.isBlank()) {
             item {
                 Card(
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.32f),
-                    ),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = CardDefaults.outlinedCardBorder(),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -165,7 +154,6 @@ fun LanguagesScreen(
                         Text(
                             text = "Quick Add Popular Languages",
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
                         )
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -197,9 +185,9 @@ fun LanguagesScreen(
         // World Languages Search Header
         item {
             Card(
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                border = CardDefaults.outlinedCardBorder(),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -207,7 +195,7 @@ fun LanguagesScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        text = "World Language Catalog (${WorldLanguages.allLanguages.size}+)",
+                        text = "Add Any World Language (${WorldLanguages.allLanguages.size}+)",
                         style = MaterialTheme.typography.titleLarge,
                     )
                     OutlinedTextField(
@@ -228,7 +216,7 @@ fun LanguagesScreen(
                                 }
                             }
                         },
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("language_search_input"),
@@ -265,20 +253,20 @@ private fun EnabledLanguageRow(
     onRemove: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = if (isActive) {
-            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
         } else {
             MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
         },
         border = if (isActive) {
             BorderStroke(1.5.dp, MaterialTheme.colorScheme.secondary)
         } else {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            null
         },
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onSelectActive)
             .testTag("enabled_lang_${language.id}"),
     ) {
@@ -355,9 +343,9 @@ private fun WorldLanguageListItem(
     onAddAndActivate: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = CardDefaults.outlinedCardBorder(),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -385,7 +373,6 @@ private fun WorldLanguageListItem(
 
             FilledTonalButton(
                 onClick = onAddAndActivate,
-                shape = RoundedCornerShape(12.dp),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                 modifier = Modifier.testTag("add_lang_${language.id}"),
             ) {

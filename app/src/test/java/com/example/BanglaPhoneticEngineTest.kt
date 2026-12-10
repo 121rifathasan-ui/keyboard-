@@ -266,7 +266,7 @@ class BanglaPhoneticEngineTest {
 
     @Test
     fun unityAdConfigMatchesRequestedIdentifiers() {
-        assertEquals("800497705", com.example.ads.UnityAdConfig.GAME_ID)
+        assertEquals("800487440", com.example.ads.UnityAdConfig.GAME_ID)
         assertEquals("BP_Banner_Android", com.example.ads.UnityAdConfig.BANNER_AD_UNIT)
         assertEquals("BP_Interstitial_Android", com.example.ads.UnityAdConfig.INTERSTITIAL_AD_UNIT)
         assertEquals("BP_Rewarded_Android", com.example.ads.UnityAdConfig.REWARDED_AD_UNIT)
@@ -274,13 +274,13 @@ class BanglaPhoneticEngineTest {
 
     @Test
     fun privacyPolicyConstantsMatchDeveloperAndPlayStoreDetails() {
-        assertEquals(9, com.example.ui.screens.PrivacyPolicyConstants.sections.size)
-        assertEquals("Typely Keyboard", com.example.ui.screens.PrivacyPolicyConstants.APP_TITLE)
-        assertEquals("Effective Date: December 9, 2026", com.example.ui.screens.PrivacyPolicyConstants.LAST_UPDATED)
+        assertEquals(11, com.example.ui.screens.PrivacyPolicyConstants.sections.size)
+        assertEquals("Lipi Keyboard", com.example.ui.screens.PrivacyPolicyConstants.APP_TITLE)
+        assertEquals("Last Updated: December 4, 2026", com.example.ui.screens.PrivacyPolicyConstants.LAST_UPDATED)
         assertEquals("H M Eyasin Howlader", com.example.ui.screens.PrivacyPolicyConstants.DEVELOPER_NAME)
         assertEquals("mdeyasinhowlader2255@gmail.com", com.example.ui.screens.PrivacyPolicyConstants.DEVELOPER_EMAIL)
         assertEquals(
-            "https://lipikeyboard.blogspot.com/p/privacy-policy_01120894817.html",
+            "https://lipikeyboard.blogspot.com/p/privacy-policy_01730534744.html",
             com.example.ui.screens.PrivacyPolicyConstants.PRIVACY_POLICY_URL,
         )
         assertEquals(
@@ -289,7 +289,7 @@ class BanglaPhoneticEngineTest {
         )
         assertTrue(
             com.example.ui.screens.PrivacyPolicyConstants.sections.any { section ->
-                section.title == "4. Advertising" &&
+                section.title == "5. Third-Party Services & SDKs" &&
                     section.paragraphs.any { it.contains("Unity Ads") }
             }
         )

@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">Keyora Keyboard</string>
-    <string name="ime_service_name">Keyora Keyboard (বাংলা / EN)</string>
+    <string name="app_name">Lipi Keyboard</string>
+    <string name="ime_service_name">Lipi Keyboard (বাংলা / EN)</string>
     <string name="subtype_english">English (US)</string>
     <string name="subtype_bangla_phonetic">বাংলা (ফনেটিক)</string>
     <string name="subtype_bangla_probhat">বাংলা (প্রভাত)</string>
@@ -17,13 +17,13 @@
     <string name="status_enable_needed">Step 1: Enable Required</string>
     <string name="status_select_needed">Step 2: Select Keyboard</string>
 
-    <string name="step_1_title">Enable Keyora Keyboard</string>
-    <string name="step_1_desc">Turn on Keyora Keyboard inside Android Language &amp; Input settings.</string>
+    <string name="step_1_title">Enable Lipi Keyboard</string>
+    <string name="step_1_desc">Turn on Lipi Keyboard inside Android Language &amp; Input settings.</string>
     <string name="step_1_action">Open Settings</string>
     <string name="step_1_done">Enabled</string>
 
     <string name="step_2_title">Select as Active Input</string>
-    <string name="step_2_desc">Choose Keyora Keyboard from the system input picker to start typing.</string>
+    <string name="step_2_desc">Choose Lipi Keyboard from the system input picker to start typing.</string>
     <string name="step_2_action">Switch Keyboard</string>
     <string name="step_2_done">Selected</string>
 
@@ -31,7 +31,7 @@
     <string name="test_pad_hint">এখানে টাইপ করে দেখুন… (Tap here to test keyboard)</string>
     <string name="test_pad_clear">Clear</string>
 
-    <string name="cd_app_logo">Keyora Keyboard logo</string>
+    <string name="cd_app_logo">Lipi Keyboard logo</string>
     <string name="cd_backspace">Backspace</string>
     <string name="cd_shift">Shift</string>
     <string name="cd_enter">Enter</string>

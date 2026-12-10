@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -73,12 +72,9 @@ import com.example.data.KeyboardPreferences
 import com.example.data.WorldLanguages
 import com.example.ui.ImeActivationStatus
 import com.example.ui.ImeStatusHelper
-import com.example.ui.theme.KeyoraAmber
-import com.example.ui.theme.KeyoraCyan
-import com.example.ui.theme.KeyoraCyanGlow
-import com.example.ui.theme.KeyoraIndigo
-import com.example.ui.theme.KeyoraMidnight
-import com.example.ui.theme.KeyoraRoyalBlue
+import com.example.ui.theme.BotanicalSlate
+import com.example.ui.theme.DeepBotanical
+import com.example.ui.theme.DhakaTerracotta
 import com.example.ui.theme.StatusSuccess
 import com.example.ui.theme.StatusSuccessBg
 import com.example.ui.theme.StatusWarning
@@ -110,82 +106,45 @@ fun SetupAndTestScreen(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Keyora Studio Hero Banner
+        // Editorial Hero Card
         item {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(24.dp))
                     .background(
                         Brush.linearGradient(
-                            colors = listOf(KeyoraMidnight, KeyoraIndigo, KeyoraRoyalBlue)
+                            colors = listOf(DeepBotanical, BotanicalSlate, Color(0xFF214A4C))
                         )
                     )
-                    .border(
-                        width = 1.dp,
-                        color = KeyoraCyanGlow.copy(alpha = 0.28f),
-                        shape = RoundedCornerShape(24.dp),
-                    ),
+                    .padding(20.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(KeyoraCyanGlow, KeyoraCyan, KeyoraAmber)
-                            )
-                        ),
-                )
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(
-                                text = "KEYORA STUDIO",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = KeyoraCyanGlow,
-                            )
+                        Image(
+                            painter = painterResource(id = R.drawable.lipi_keyboard_icon),
+                            contentDescription = stringResource(R.string.cd_app_logo),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(14.dp)),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stringResource(R.string.app_name),
                                 style = MaterialTheme.typography.headlineSmall,
-                                color = Color.White,
+                                color = Color(0xFFFAF7F2),
                             )
                             Text(
                                 text = stringResource(R.string.hero_subtitle),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFFCBD5E1),
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .size(58.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(KeyoraMidnight)
-                                .border(
-                                    width = 1.5.dp,
-                                    color = KeyoraCyanGlow.copy(alpha = 0.6f),
-                                    shape = RoundedCornerShape(16.dp),
-                                )
-                                .padding(4.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.keyora_keyboard_icon),
-                                contentDescription = stringResource(R.string.cd_app_logo),
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color(0xFFCADCDC),
                             )
                         }
                     }
@@ -204,7 +163,7 @@ fun SetupAndTestScreen(
                         val badgeTextColor = if (imeStatus.isFullyReady) StatusSuccess else StatusWarning
 
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = CircleShape,
                             color = badgeColor,
                         ) {
                             Row(
@@ -231,45 +190,26 @@ fun SetupAndTestScreen(
                             }
                         }
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = Color.White.copy(alpha = 0.12f),
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = onOpenPrivacyPolicy,
+                                modifier = Modifier.testTag("hero_privacy_button"),
                             ) {
-                                IconButton(
-                                    onClick = onOpenPrivacyPolicy,
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .testTag("hero_privacy_button"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.PrivacyTip,
-                                        contentDescription = "Privacy Policy",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(19.dp),
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.PrivacyTip,
+                                    contentDescription = "Privacy Policy",
+                                    tint = Color(0xFFFAF7F2),
+                                )
                             }
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = Color.White.copy(alpha = 0.12f),
+                            IconButton(
+                                onClick = onRefreshStatus,
+                                modifier = Modifier.testTag("refresh_ime_status_button"),
                             ) {
-                                IconButton(
-                                    onClick = onRefreshStatus,
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .testTag("refresh_ime_status_button"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Refresh,
-                                        contentDescription = "Refresh status",
-                                        tint = KeyoraCyanGlow,
-                                        modifier = Modifier.size(19.dp),
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = "Refresh status",
+                                    tint = Color(0xFFFAF7F2),
+                                )
                             }
                         }
                     }
@@ -277,46 +217,27 @@ fun SetupAndTestScreen(
             }
         }
 
-        // Quick Setup Steps Card
+        // 2-Step Activation Checklist
         item {
             Card(
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surface,
                 ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                border = CardDefaults.outlinedCardBorder(),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Keyboard,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier
-                                    .padding(7.dp)
-                                    .size(18.dp),
-                            )
-                        }
-                        Text(
-                            text = "Quick Activation (দ্রুত সেটআপ)",
-                            style = MaterialTheme.typography.titleLarge,
-                        )
-                    }
+                    Text(
+                        text = "Keyboard Activation (২ ধাপে চালু করুন)",
+                        style = MaterialTheme.typography.titleLarge,
+                    )
 
                     ActivationStepRow(
-                        stepNumber = "01",
+                        stepNumber = "1",
                         title = stringResource(R.string.step_1_title),
                         description = stringResource(R.string.step_1_desc),
                         isCompleted = imeStatus.isEnabled,
@@ -331,7 +252,7 @@ fun SetupAndTestScreen(
                     )
 
                     ActivationStepRow(
-                        stepNumber = "02",
+                        stepNumber = "2",
                         title = stringResource(R.string.step_2_title),
                         description = stringResource(R.string.step_2_desc),
                         isCompleted = imeStatus.isSelected,
@@ -347,7 +268,7 @@ fun SetupAndTestScreen(
                     )
 
                     ActivationStepRow(
-                        stepNumber = "03",
+                        stepNumber = "3",
                         title = "Voice Typing (ভয়েস টু টেক্সট)",
                         description = "Allow Microphone access so the keyboard Mic button converts your voice to text.",
                         isCompleted = hasMicPermission,
@@ -363,12 +284,11 @@ fun SetupAndTestScreen(
         // Live Test Pad Card
         item {
             Card(
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surface,
                 ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                border = CardDefaults.outlinedCardBorder(),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -388,13 +308,12 @@ fun SetupAndTestScreen(
                             Text(
                                 text = "Active language: ${WorldLanguages.findById(preferences.activeLanguageId).nativeName}",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.secondary,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         AnimatedVisibility(visible = testPadText.isNotEmpty()) {
                             FilledTonalButton(
                                 onClick = { onTestPadTextChange("") },
-                                shape = RoundedCornerShape(12.dp),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 modifier = Modifier.testTag("clear_test_pad_button"),
                             ) {
@@ -430,7 +349,10 @@ fun SetupAndTestScreen(
                                     )
                                 },
                                 border = if (selected) {
-                                    BorderStroke(1.5.dp, MaterialTheme.colorScheme.secondary)
+                                    androidx.compose.foundation.BorderStroke(
+                                        1.5.dp,
+                                        MaterialTheme.colorScheme.secondary,
+                                    )
                                 } else {
                                     null
                                 },
@@ -468,7 +390,7 @@ fun SetupAndTestScreen(
                             )
                         },
                         keyboardOptions = keyboardOptions,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(14.dp),
                     )
 
                     val wordCount = remember(testPadText) {
@@ -477,7 +399,6 @@ fun SetupAndTestScreen(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             text = if (preferences.spaceSwipeAction == com.example.data.SpaceSwipeAction.SWITCH_LANGUAGE) {
@@ -487,19 +408,12 @@ fun SetupAndTestScreen(
                             },
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
                         )
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                        ) {
-                            Text(
-                                text = "$wordCount words • ${testPadText.length} chars",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            )
-                        }
+                        Text(
+                            text = "$wordCount words • ${testPadText.length} chars",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
@@ -508,11 +422,11 @@ fun SetupAndTestScreen(
         // Rewarded Ad Support Card
         item {
             Card(
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.48f),
+                    containerColor = MaterialTheme.colorScheme.surface,
                 ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                border = CardDefaults.outlinedCardBorder(),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -535,7 +449,6 @@ fun SetupAndTestScreen(
                     }
                     Button(
                         onClick = onWatchRewardedAd,
-                        shape = RoundedCornerShape(14.dp),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         modifier = Modifier.testTag("setup_rewarded_ad_button"),
                     ) {
@@ -554,11 +467,11 @@ fun SetupAndTestScreen(
         // Privacy Policy & Data Safety Disclosure Card
         item {
             Card(
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surface,
                 ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                border = CardDefaults.outlinedCardBorder(),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -569,26 +482,19 @@ fun SetupAndTestScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PrivacyTip,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier
-                                    .padding(6.dp)
-                                    .size(18.dp),
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.PrivacyTip,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
                         Text(
                             text = "প্রাইভেসি পলিসি ও তথ্য সুরক্ষা (Privacy Policy)",
                             style = MaterialTheme.typography.titleMedium,
                         )
                     }
                     Text(
-                        text = "Keyora Keyboard আপনার টাইপ করা লেখা বা পাসওয়ার্ড সার্ভারে সংগ্রহ বা সংরক্ষণ করে না। বিজ্ঞাপন দেখানোর জন্য থার্ড-পার্টি Unity Ads ডিভাইস ও অ্যাডভার্টাইজিং আইডি ব্যবহার করতে পারে।",
+                        text = "Lipi Keyboard আপনার টাইপ করা লেখা বা পাসওয়ার্ড সার্ভারে সংগ্রহ বা সংরক্ষণ করে না। বিজ্ঞাপন দেখানোর জন্য থার্ড-পার্টি Unity Ads ডিভাইস ও অ্যাডভার্টাইজিং আইডি ব্যবহার করতে পারে।",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -603,7 +509,6 @@ fun SetupAndTestScreen(
                     ) {
                         FilledTonalButton(
                             onClick = onOpenPrivacyPolicy,
-                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("setup_privacy_policy_button"),
@@ -623,7 +528,6 @@ fun SetupAndTestScreen(
                                     PrivacyPolicyConstants.PRIVACY_POLICY_URL,
                                 )
                             },
-                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("setup_privacy_web_button"),
@@ -656,32 +560,20 @@ private fun ActivationStepRow(
     onClick: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = if (isCompleted) {
-            StatusSuccessBg.copy(alpha = 0.42f)
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f)
-        },
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isCompleted) {
-                StatusSuccess.copy(alpha = 0.35f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
-            },
-        ),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (isCompleted) StatusSuccess else KeyoraIndigo),
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(if (isCompleted) StatusSuccess else DhakaTerracotta),
                 contentAlignment = Alignment.Center,
             ) {
                 if (isCompleted) {
@@ -694,7 +586,7 @@ private fun ActivationStepRow(
                 } else {
                     Text(
                         text = stepNumber,
-                        color = KeyoraCyanGlow,
+                        color = Color.White,
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
@@ -707,7 +599,7 @@ private fun ActivationStepRow(
                 )
                 Text(
                     text = description,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -715,7 +607,6 @@ private fun ActivationStepRow(
             Button(
                 onClick = onClick,
                 enabled = enabled,
-                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (isCompleted) {
                         MaterialTheme.colorScheme.primaryContainer
@@ -728,7 +619,7 @@ private fun ActivationStepRow(
                         Color.White
                     },
                 ),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                 modifier = Modifier.testTag(testTag),
             ) {
                 Icon(

@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/keyora_keyboard_icon"
+        android:drawable="@drawable/lipi_keyboard_icon"
         android:gravity="center" />
 </layer-list>

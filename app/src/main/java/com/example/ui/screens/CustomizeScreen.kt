@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -57,8 +56,6 @@ import com.example.data.SpaceSwipeAction
 import com.example.ime.MiniKeyboardPreview
 import com.example.ui.LipiViewModel
 import com.example.ui.theme.DisplayFontFamily
-import com.example.ui.theme.KeyoraCyan
-import com.example.ui.theme.KeyoraCyanGlow
 
 @Composable
 fun CustomizeScreen(
@@ -77,40 +74,12 @@ fun CustomizeScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                shadowElevation = 2.dp,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "Keyora Live Preview",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                        ) {
-                            Text(
-                                text = preferences.themeId.title,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            )
-                        }
-                    }
-                    MiniKeyboardPreview(preferences = preferences)
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Live Keyboard Preview",
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                MiniKeyboardPreview(preferences = preferences)
             }
         }
 
@@ -118,7 +87,7 @@ fun CustomizeScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 2.dp),
+                    .padding(top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -129,9 +98,8 @@ fun CustomizeScreen(
                 )
                 Surface(
                     onClick = onWatchRewardedAd,
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
                     modifier = Modifier.testTag("customize_rewarded_ad_button"),
                 ) {
                     Row(
@@ -142,13 +110,13 @@ fun CustomizeScreen(
                         Icon(
                             imageVector = Icons.Rounded.PlayCircleOutline,
                             contentDescription = "Watch rewarded video ad",
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
                             text = "ভিডিও অ্যাড",
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
@@ -180,9 +148,8 @@ fun CustomizeScreen(
 
         item {
             Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -196,17 +163,16 @@ fun CustomizeScreen(
                         Text(
                             text = "রিওয়ার্ডেড ভিডিও অ্যাড",
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                         Text(
                             text = "সব প্রিমিয়াম থিম সাপোর্ট করতে একটি ছোট ভিডিও অ্যাড দেখুন।",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
                         )
                     }
                     Button(
                         onClick = onWatchRewardedAd,
-                        shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     ) {
                         Icon(
@@ -221,12 +187,12 @@ fun CustomizeScreen(
             }
         }
 
-        // Layout & Sizing
+        // Default Language Mode, Fixed Bangla Layout & Height
         item {
             Card(
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                border = CardDefaults.outlinedCardBorder(),
                 modifier = Modifier.padding(top = 4.dp),
             ) {
                 Column(
@@ -288,9 +254,9 @@ fun CustomizeScreen(
         // Behavior Toggles
         item {
             Card(
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                border = CardDefaults.outlinedCardBorder(),
             ) {
                 Column(
                     modifier = Modifier.padding(18.dp),
@@ -358,14 +324,14 @@ private fun ThemeOptionCard(
 ) {
     val palette = theme.palette
     val borderColor = if (selected) {
-        KeyoraCyan
+        Color(0xFF4CAF50)
     } else {
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
     }
 
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .testTag("theme_card_${theme.name}"),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -378,11 +344,11 @@ private fun ThemeOptionCard(
                 .border(
                     width = if (selected) 2.5.dp else 1.dp,
                     color = borderColor,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(12.dp),
                 ),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(12.dp),
             color = palette.boardBackground,
-            shadowElevation = if (selected) 5.dp else 1.dp,
+            shadowElevation = if (selected) 4.dp else 1.dp,
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 if (palette.hasTapGlowAnimation && palette.glowPalette.isNotEmpty()) {
@@ -543,7 +509,7 @@ private fun ThemeOptionCard(
                         Icon(
                             imageVector = Icons.Rounded.CheckCircle,
                             contentDescription = "Selected theme",
-                            tint = KeyoraCyan,
+                            tint = Color(0xFF4CAF50),
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -556,7 +522,7 @@ private fun ThemeOptionCard(
             style = MaterialTheme.typography.bodyMedium,
             fontFamily = DisplayFontFamily,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
