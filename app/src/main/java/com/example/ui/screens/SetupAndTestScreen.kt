@@ -333,7 +333,11 @@ fun SetupAndTestScreen(
                     ActivationStepRow(
                         stepNumber = "02",
                         title = stringResource(R.string.step_2_title),
-                        description = stringResource(R.string.step_2_desc),
+                        description = if (imeStatus.isEnabled && !imeStatus.isSelected) {
+                            "${stringResource(R.string.step_2_desc)} (তালিকায় নিচে স্ক্রল করে Typely Keyboard দেখুন)"
+                        } else {
+                            stringResource(R.string.step_2_desc)
+                        },
                         isCompleted = imeStatus.isSelected,
                         enabled = imeStatus.isEnabled,
                         buttonLabel = if (imeStatus.isSelected) {
