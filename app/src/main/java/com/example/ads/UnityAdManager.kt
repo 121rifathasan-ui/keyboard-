@@ -46,7 +46,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.lang.ref.WeakReference
 
 object UnityAdConfig {
-    const val GAME_ID = "800487440"
+    const val GAME_ID = "800497705"
     const val BANNER_AD_UNIT = "BP_Banner_Android"
     const val INTERSTITIAL_AD_UNIT = "BP_Interstitial_Android"
     const val REWARDED_AD_UNIT = "BP_Rewarded_Android"
