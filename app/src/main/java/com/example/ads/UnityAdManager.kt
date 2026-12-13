@@ -31,12 +31,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
+import com.example.BuildConfig
 import com.unity3d.ads.IUnityAdsInitializationListener
 import com.unity3d.ads.IUnityAdsLoadListener
 import com.unity3d.ads.IUnityAdsShowListener
 import com.unity3d.ads.UnityAds
 import com.unity3d.ads.UnityAdsLoadOptions
 import com.unity3d.ads.UnityAdsShowOptions
+import com.unity3d.services.banners.BannerErrorCode
 import com.unity3d.services.banners.BannerErrorInfo
 import com.unity3d.services.banners.BannerView
 import com.unity3d.services.banners.UnityBannerSize
@@ -50,7 +52,7 @@ object UnityAdConfig {
     const val BANNER_AD_UNIT = "BP_Banner_Android"
     const val INTERSTITIAL_AD_UNIT = "BP_Interstitial_Android"
     const val REWARDED_AD_UNIT = "BP_Rewarded_Android"
-    const val TEST_MODE = false
+    val TEST_MODE: Boolean get() = BuildConfig.DEBUG
     const val PASSIVE_INTERSTITIAL_COOLDOWN_MS = 18_000L
 }
 
@@ -125,6 +127,8 @@ object UnityAdManager {
                             isInitializing = false
                             pendingShowInterstitial = false
                             pendingRewardCallback = null
+                            pendingRewardUnavailableCallback?.invoke()
+                            pendingRewardUnavailableCallback = null
                         }
                     }
                 },
@@ -415,6 +419,7 @@ fun UnityBannerAdBar(
     val activity = context as? Activity ?: return
     val isSdkInitialized by UnityAdManager.isSdkInitialized.collectAsState()
     var isBannerLoaded by remember { mutableStateOf(false) }
+    var isBannerExhausted by remember { mutableStateOf(false) }
     var retryAttempt by remember { mutableIntStateOf(0) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
@@ -432,12 +437,14 @@ fun UnityBannerAdBar(
                         override fun onBannerLoaded(banner: BannerView?) {
                             mainHandler.post {
                                 isBannerLoaded = true
+                                isBannerExhausted = false
                             }
                         }
 
                         override fun onBannerShown(banner: BannerView?) {
                             mainHandler.post {
                                 isBannerLoaded = true
+                                isBannerExhausted = false
                             }
                         }
 
@@ -447,8 +454,11 @@ fun UnityBannerAdBar(
                         ) {
                             mainHandler.post {
                                 isBannerLoaded = false
-                                if (retryAttempt < 4) {
+                                val maxRetries = if (errorInfo?.errorCode == BannerErrorCode.NO_FILL) 1 else 3
+                                if (retryAttempt < maxRetries) {
                                     retryAttempt += 1
+                                } else {
+                                    isBannerExhausted = true
                                 }
                             }
                         }
@@ -468,11 +478,11 @@ fun UnityBannerAdBar(
     }
 
     LaunchedEffect(bannerView, isSdkInitialized, retryAttempt) {
-        if (!isSdkInitialized) return@LaunchedEffect
+        if (!isSdkInitialized || isBannerExhausted) return@LaunchedEffect
         if (retryAttempt > 0) {
-            delay(8_000L * retryAttempt.coerceAtMost(3))
+            delay(15_000L * retryAttempt.coerceAtMost(2))
         }
-        if (!isBannerLoaded) {
+        if (!isBannerLoaded && !isBannerExhausted) {
             try {
                 bannerView.load()
             } catch (_: Throwable) {
@@ -497,7 +507,7 @@ fun UnityBannerAdBar(
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface)
             .animateContentSize()
-            .height(52.dp)
+            .height(if (!isBannerLoaded && isBannerExhausted) 0.dp else 52.dp)
             .testTag("unity_banner_bar"),
         contentAlignment = Alignment.Center,
     ) {
